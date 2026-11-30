@@ -41,6 +41,7 @@ import { getAvailability, getMinStay } from "@/lib/beds24";
 import { PROPERTY_ID } from "@/lib/beds24-property";
 import { LE_MANS_EVENTS, type LocalEvent } from "@/lib/events";
 import { ENGINE_CONFIG } from "@/lib/pricing/engine-config";
+import { GRID_STALE_HOURS } from "@/lib/pricing/prices-written";
 import { hasRedis, redisKey, stringStore } from "@/lib/redis";
 
 /** Les groupes chiffrés : une colonne chacun. */
@@ -123,6 +124,7 @@ function sources(today: string): WindowSource[] {
 export async function computePriceGrid(
   counter?: { availability: number; price: number },
   previous: PriceGrid | null = null,
+  renewal?: { changedAt: string; maxAgeHours: number },
 ): Promise<PriceGrid> {
   const today = todayParis();
   return buildPriceGrid(
@@ -155,6 +157,9 @@ export async function computePriceGrid(
       // grille de travail est rangée à chaque passage (`price-grid-job`, `incremental`).
       timeBudgetMs: 18_000,
       previous,
+      // Depuis la bascule du 01/12/2026, le moteur écrit les prix une fois par jour : un prix relevé
+      // après sa dernière écriture n'est plus redemandé (socle v3.41.0 ; `gridRenewal`, route du cron).
+      renewal,
     },
   );
 }
@@ -187,7 +192,9 @@ const MAX_AGE_MS = 7 * 24 * 3_600_000;
  */
 const readStored = unstable_cache(
   async (composition: string): Promise<ReadPriceGrid | null> =>
-    hasRedis() ? readPriceGrid(stringStore(), PRICE_GRID_KEY, composition, { today: todayParis() }) : null,
+    hasRedis()
+      ? readPriceGrid(stringStore(), PRICE_GRID_KEY, composition, { today: todayParis(), staleHours: GRID_STALE_HOURS })
+      : null,
   ["price-grid-read"],
   { revalidate: 300, tags: ["price-grid"] },
 );

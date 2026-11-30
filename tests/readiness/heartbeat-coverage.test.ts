@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EXPECTED_CRONS, HEARTBEAT_EXEMPT } from "@/lib/heartbeat";
+import { EXPECTED_CRONS, HEARTBEAT_EXEMPT, PAUSED_CRONS } from "@/lib/heartbeat";
 import { NO_DRY_MODE } from "@/lib/cron-params";
 
 const SURVEILLANCE_DOC = readFileSync(fileURLToPath(new URL("../../docs/surveillance.md", import.meta.url)), "utf8");
@@ -31,7 +31,12 @@ describe("battement de cœur : couverture des crons", () => {
       expect(exempt.trim().length, "exemption sans motif").toBeGreaterThan(20);
       return;
     }
-    expect(expected.has(name), "absent de EXPECTED_CRONS").toBe(true);
+    if ((PAUSED_CRONS as readonly string[]).includes(name)) {
+      // Coupé exprès : il bat toujours, il n'est simplement plus attendu.
+      expect(expected.has(name), "en pause et surveillé à la fois").toBe(false);
+    } else {
+      expect(expected.has(name), "absent de EXPECTED_CRONS").toBe(true);
+    }
     expect(source(name)).toContain(`beat("${name}",`);
   });
 

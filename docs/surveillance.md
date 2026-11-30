@@ -135,7 +135,8 @@ passage manqué ; minutes étalées le 2026-11-21, voir la table des crons du CL
 
 | Cadence | Crons | Retard |
 |---|---|---|
-| 10 min | `messages-voyageurs`, `checkin-notifications`, `camera-watch`, `cleaning-watch` | 30 min |
+| 10 min | `messages-voyageurs`, `checkin-notifications` | 30 min |
+| coupés (30/11/2026) | `camera-watch`, `cleaning-watch` : désactivés sur cron-job.org (CPU Vercel), listés dans `PAUSED_CRONS` (`lib/heartbeat.ts`) — ils battent s'ils tournent, leur silence n'alerte pas | — |
 | 15 min | `heating-automation`, `water-heater-automation` | 45 min |
 | 20 min | `price-grid` | 90 min |
 | 30 min | `heating-health` | 90 min |

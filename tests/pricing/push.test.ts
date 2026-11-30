@@ -94,6 +94,7 @@ function next(d: string): string {
 }
 
 const { runPricingPush, HALT_KEY, countDailyChanges } = await import("@/lib/pricing/push");
+const PRICES_WRITTEN = "barbusse:pricing:prices-written-at";
 
 const TODAY = "2026-12-01";
 const env = { ...process.env };
@@ -139,6 +140,8 @@ describe("runPricingPush", () => {
     expect(h.writes).toEqual([]);
     expect(h.reads).toHaveLength(2);
     expect(h.reads[1].end).toBe("2027-12-30");
+    // Rien d'écrit : la grille Tarifs n'a rien à redemander.
+    expect(h.mem.has(PRICES_WRITTEN)).toBe(false);
   });
 
   it("live : écrit seulement price1 et minStay, relit, et rend « written »", async () => {
@@ -146,6 +149,8 @@ describe("runPricingPush", () => {
     const run = await runPricingPush({ today: TODAY });
     expect(run.outcome).toBe("written");
     expect(h.writes).toHaveLength(1);
+    // Heure d'écriture notée pour la grille Tarifs (socle v3.41.0), après le début du passage.
+    expect(String(h.mem.get(PRICES_WRITTEN)) >= run.at).toBe(true);
     // Deux lectures avant l'envoi, puis la relecture de contrôle, elle aussi en tranches.
     expect(h.reads.length).toBeGreaterThanOrEqual(3);
     for (const span of h.writes[0]) {
@@ -204,6 +209,7 @@ describe("runPricingPush", () => {
     expect(run.mismatches.length).toBeGreaterThan(0);
     expect(h.writes).toHaveLength(1);
     expect(h.mem.has(HALT_KEY)).toBe(true);
+    expect(h.mem.has(PRICES_WRITTEN)).toBe(true);
   });
 
   it("panne pendant l'envoi : coupe-circuit, alerte immédiate, erreur remontée", async () => {
@@ -211,6 +217,8 @@ describe("runPricingPush", () => {
     h.writeThrows = true;
     await expect(runPricingPush({ today: TODAY })).rejects.toThrow("Beds24 a expiré");
     expect(h.mem.has(HALT_KEY)).toBe(true);
+    // Une partie a pu partir : l'heure est notée aussi en cas de panne.
+    expect(h.mem.has(PRICES_WRITTEN)).toBe(true);
     expect(h.alerts[0]).toMatch(/Panne pendant l'envoi/);
     expect([...h.mem.keys()].some((k) => k.endsWith(":intent"))).toBe(true);
   });

@@ -62,6 +62,15 @@ describe("porte unique d'écriture des prix", () => {
     expect(page.text).not.toMatch(/setHalt|clearHalt|readCalendar|getRedis|setJson/);
   });
 
+  it("la grille Tarifs ne lit que l'interrupteur léger, jamais la porte d'écriture", () => {
+    const route = all.find((f) => f.path === "app/api/cron/price-grid/route.ts")!;
+    expect(route.text).not.toMatch(/pricing\/push["']|runPricingPush|setHalt|clearHalt|writeCalendar|updateCalendar/);
+    for (const path of ["lib/pricing/push-switch.ts", "lib/pricing/prices-written.ts"]) {
+      const f = all.find((x) => x.path === path)!;
+      expect(f.text, path).not.toMatch(/lib\/beds24|writeCalendar|updateCalendar|from "\.\/push"/);
+    }
+  });
+
   it("le jeton Beyond n'est lu que par le témoin, et le client Beyond ne parle pas à Beds24", () => {
     const readers = all.filter((f) => /process\.env\.BEYOND_API_TOKEN/.test(f.text)).map((f) => f.path);
     expect(readers).toEqual(["lib/pricing/beyond-witness.ts"]);

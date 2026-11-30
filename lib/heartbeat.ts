@@ -40,11 +40,9 @@ export const EXPECTED_CRONS = [
   { name: "arrival-readiness", maxAgeMinutes: 150 },
   // 8 h 10 heure de Paris (cron-job.org), une fois par jour.
   { name: "pricing-push", maxAgeMinutes: DAY_PLUS_TWO_HOURS },
-  // Toutes les 10 min : messages à :00, check-in à :01, ménage à :04 (camera-watch : toutes les 5 min).
+  // Toutes les 10 min : messages à :00, check-in à :01.
   { name: "messages-voyageurs", maxAgeMinutes: 30 },
   { name: "checkin-notifications", maxAgeMinutes: 30 },
-  { name: "camera-watch", maxAgeMinutes: 30 },
-  { name: "cleaning-watch", maxAgeMinutes: 30 },
   // :09 et :39 (et 8 h, Vercel).
   { name: "heating-health", maxAgeMinutes: 90 },
   // Heures paires à :13.
@@ -72,7 +70,15 @@ export const HEARTBEAT_EXEMPT: Readonly<Record<string, string>> = {
     "Rappel d'agenda du mardi (Vercel) : rien ne dépend de lui pour un voyageur, et son silence se voit le jour même.",
 };
 
-export type MonitoredCron = (typeof EXPECTED_CRONS)[number]["name"];
+/**
+ * Crons **coupés exprès** sur cron-job.org : ils battent encore si on les lance, mais leur silence
+ * n'alerte pas. Coupés le 2026-11-30 (consommation de CPU Vercel proche du plafond gratuit) :
+ * `camera-watch` (toutes les 5 min) et `cleaning-watch` (toutes les 10 min, suivi du ménage). À
+ * remettre dans `EXPECTED_CRONS` (30 min) à leur reprise — voir la TODO hors dépôt.
+ */
+export const PAUSED_CRONS = ["camera-watch", "cleaning-watch"] as const;
+
+export type MonitoredCron = (typeof EXPECTED_CRONS)[number]["name"] | (typeof PAUSED_CRONS)[number];
 
 /** Les clés expirent seules au bout de 30 jours : un cron disparu finit « en retard », pas oublié. */
 const TTL_SECONDS = 30 * 24 * 3600;

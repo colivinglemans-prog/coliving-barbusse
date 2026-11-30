@@ -87,16 +87,16 @@ describe("/api/health/heartbeat", () => {
 
 describe("délai de grâce au démarrage", () => {
   it("un cron qui n'a jamais battu n'est pas en retard au déploiement", async () => {
-    await allFresh(["beds24-keepalive", "camera-watch"]);
+    await allFresh(["beds24-keepalive", "messages-voyageurs"]);
     expect(await (await GET()).json()).toEqual({ ok: true, overdue: 0 });
     expect(h.sendNtfy).not.toHaveBeenCalled();
   });
 
   it("passé sa tolérance sans battre, il l'est", async () => {
-    await allFresh(["camera-watch"]);
+    await allFresh(["messages-voyageurs"]);
     await GET(); // première vue
     vi.setSystemTime(new Date(NOW.getTime() + 31 * 60_000));
-    await allFresh(["camera-watch"], new Date());
+    await allFresh(["messages-voyageurs"], new Date());
     expect(await (await GET()).json()).toEqual({ ok: false, overdue: 1 });
   });
 

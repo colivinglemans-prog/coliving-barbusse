@@ -240,7 +240,8 @@ const site = {
   },
 
   /**
-   * Heartbeat des crons (Redis) : la liste est `EXPECTED_CRONS` (`lib/heartbeat.ts`, 18 crons
+   * Heartbeat des crons (Redis) : la liste est `EXPECTED_CRONS` (`lib/heartbeat.ts`, 17 crons
+   * depuis le 30/11/2026 : `camera-watch` et `cleaning-watch` en pause, `PAUSED_CRONS` ; liste
    * depuis le 2026-11-16 ; un test vérifie qu'aucune route de `app/api/cron` n'y échappe sans
    * exemption motivée). La surveillance ne lit que le statut et le compte : 200 ou 503. Un cron
    * qui n'a encore jamais battu a un délai de grâce égal à sa tolérance (`overdueWithGrace`) :

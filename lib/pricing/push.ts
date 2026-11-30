@@ -22,6 +22,8 @@ import {
 import { CUTOVER_REF, refFromSnapshot, type CutoverRef } from "./cutover-ref";
 import { PRICE_OVERRIDES, anchorPrice, overrideOn, type PriceOverride } from "./overrides";
 import { planPush, type CurrentNight, type PushPlan, type TargetNight } from "./push-plan";
+import { markPricesWritten } from "./prices-written";
+import { HALT_KEY, isHalted, pushMode, type PushMode } from "./push-switch";
 import { loadSnapshot } from "./snapshot";
 
 /**
@@ -40,14 +42,14 @@ import { loadSnapshot } from "./snapshot";
  * halt aussi, et alerte tout de suite.
  */
 
-export type PushMode = "off" | "dry" | "live";
+// L'interrupteur (mode + coupe-circuit) vit dans un module léger, réexporté ici sans changement.
+export { HALT_KEY, isHalted, pushMode, type PushMode };
 
 /** Horizon écrit : 365 jours + 30, pour qu'une nuit entre dans la fenêtre déjà au bon prix. */
 export const PUSH_HORIZON_DAYS = 395;
 /** Une lecture du calendrier Beds24 rend 365 jours au plus. */
 const READ_CHUNK_DAYS = 365;
 
-export const HALT_KEY = redisKey("pricing", "halt");
 const LOCK_KEY = redisKey("pricing", "push-lock");
 const LAST_RUN_KEY = redisKey("pricing", "push-last");
 const JOURNAL_PREFIX = redisKey("pricing", "push-journal");
@@ -76,20 +78,6 @@ export function referenceProblems(ref: CutoverRef | null, today: string): string
     }
   }
   return problems;
-}
-
-export function pushMode(): PushMode {
-  const v = process.env.PRICING_PUSH_MODE;
-  return v === "live" || v === "dry" ? v : "off";
-}
-
-/** `true` si le coupe-circuit est posé **ou** si Redis ne répond pas (fail closed). */
-export async function isHalted(): Promise<boolean> {
-  try {
-    return (await getRedis().get(HALT_KEY)) !== null;
-  } catch {
-    return true;
-  }
 }
 
 export interface HaltState {
@@ -422,7 +410,15 @@ export async function runPricingPush(options: {
     else if (lines.length === 0) run = { ...planned, outcome: "nothing" };
     else if (mode === "dry") run = { ...planned, outcome: "dry" };
     else if (await isHalted()) run = { ...planned, outcome: "halted" };
-    else run = await writeAndVerify(plan, planned, lines, now, record);
+    else {
+      try {
+        run = await writeAndVerify(plan, planned, lines, now, record);
+      } finally {
+        // Écriture tentée (réussie, en écart ou en panne) : la grille Tarifs redemandera les prix
+        // relevés avant. Notée après l'écriture, jamais avant (socle v3.41.0, `renewal.changedAt`).
+        await markPricesWritten().catch(() => undefined);
+      }
+    }
 
     // Le palier n'est mémorisé qu'une fois réellement en place (écrit, ou rien à écrire en réel) :
     // un envoi coupé ou rejeté le recalcule au passage suivant.

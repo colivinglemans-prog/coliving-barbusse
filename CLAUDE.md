@@ -448,6 +448,15 @@ Plan : `curried-mapping-stallman` (plan de la session) (lot 1).
   la grille de travail est rangée à chaque passage, la grille servie remplacée une fois complète (socle v3.37.0) ; la grille (~96 prix) se complète à froid en 3 ou 4 passages
   (`incomplete`). Au 6e `incomplete` de suite (`maxIncompleteStreak`, socle v3.28.0), ou sans succès depuis 24 h, c'est un relevé KO
   (`stalled`, alerte au 2e). Un verrou (`…:lock`, 90 s) empêche deux calculs simultanés.
+- ⚠️ **Renouvellement sur changement (socle v3.41.0, depuis le 30/11/2026)** : le moteur écrit les prix une
+  fois par jour (8 h 10) ; `lib/pricing/push.ts` note l'heure de chaque écriture sous
+  `barbusse:pricing:prices-written-at` (**après** l'écriture, `lib/pricing/prices-written.ts`). Le cron passe
+  `renewal: { changedAt, maxAgeHours: 30 }` (`gridRenewal`) **seulement** si `PRICING_PUSH_MODE=live`,
+  coupe-circuit levé et heure connue : un prix `available` relevé après l'écriture n'est plus redemandé
+  (un passage sans écriture = 2 lectures de disponibilité, ~1 s, au lieu de ~25 prix en 18 s) ; filet à 30 h ;
+  cellules « complet » et en échec toujours redemandées. Sinon (envoi à blanc, coupé, halt, retour à Beyond) :
+  renouvellement par âge continu. `staleHours` = 36 (job et lecture, `GRID_STALE_HOURS`). La réponse du cron
+  dit le mode (`renewal`). Motif : mail Vercel du 28/11 (90 % des 4 h de CPU actif gratuites).
 - **Après un déploiement** : appeler le cron à la main, **à répétition, jusqu'à `"outcome":"stored"`**
   (`curl -H "Authorization: Bearer $CRON_SECRET" https://…/api/cron/price-grid`).
 - **Lecture** : `getPriceGrid` passe par `unstable_cache` (5 min, tag `price-grid`) — le client
@@ -794,6 +803,8 @@ tout ce qui dépend de l'heure. Sans accord, **rien ne change** (tests de non-r�
   au plus. **Parade caméra** (2026-11-16) : un mouvement **significatif** de la caméra
   du garage (nommée « Porte d'entrée » dans l'application ; `barbusse:camera:last-real:<did>`, filtre de
   scène de `camera-watch`) postérieur à D et vieux de moins de 30 min **reporte** le relevé
+  (⚠️ `camera-watch` est coupé depuis le 30/11/2026 : la parade caméra ne joue plus, le relevé
+  de départ repose sur la serrure et Intratone ; l'alerte de porte part normalement)
   (`presence`, sans clore la journée) : couvre l'entrée du ménage par le garage quand Intratone
   remonte en retard. Filtre coupé ou clé illisible : l'alerte part. Relecture du 2026-11-16 : serrure en ligne mais dans un état
   nul ou de passage (2, 4, 7, 255) → relevé « illisible », le suivant tranche ; porte non
@@ -1292,12 +1303,12 @@ minutes en 0, 1 et 4 (5 pour la caméra) ; un cron de 15 min ne peut prendre que
 
 | Job | URL | Minutes |
 |-----|-----|-----------|
-| Veille caméra (mouvement) | `/api/cron/camera-watch` | toutes les 5 min (:00, :05…) |
+| Veille caméra (mouvement) | `/api/cron/camera-watch` | **coupé depuis le 30/11/2026** (CPU Vercel ; `PAUSED_CRONS`) — toutes les 5 min (:00, :05…) quand actif |
 | Messages voyageurs | `/api/cron/messages-voyageurs` | :00, :10, :20… |
 | Notifications check-in | `/api/cron/checkin-notifications` | :01, :11, :21… |
 | Automation chauffage | `/api/cron/heating-automation` | :02, :17, :32, :47 |
 | Synchro serrure Nuki | `/api/cron/nuki-sync` | :03 toutes les heures |
-| Suivi ménage | `/api/cron/cleaning-watch` | :04, :14, :24… |
+| Suivi ménage | `/api/cron/cleaning-watch` | **coupé depuis le 30/11/2026** (CPU Vercel ; `PAUSED_CRONS`) — :04, :14, :24… quand actif |
 | Grille de prix | `/api/cron/price-grid` | :06, :26, :46 |
 | Automation ECS | `/api/cron/water-heater-automation` | :08, :23, :38, :53 (`PEAK_WINDOWS` calées sur :38) |
 | Health chauffage | `/api/cron/heating-health` | :09, :39 |

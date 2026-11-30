@@ -5,6 +5,8 @@ import { runPriceGridJob } from "@sejour/socle/lib/price-grid-job";
 import { isDryRun } from "@/lib/cron-params";
 import { beat } from "@/lib/heartbeat";
 import { sendNtfy } from "@/lib/ntfy";
+import { isHalted, pushMode } from "@/lib/pricing/push-switch";
+import { GRID_STALE_HOURS, gridRenewal, pricesWrittenAt } from "@/lib/pricing/prices-written";
 import { hasRedis, stringStore } from "@/lib/redis";
 import { computePriceGrid, PRICE_GRID_COMPOSITION, PRICE_GRID_KEY } from "@/lib/tarifs";
 
@@ -34,11 +36,15 @@ export async function GET(request: NextRequest) {
   const dry = isDryRun(request.nextUrl.searchParams);
   const calls = { availability: 0, price: 0 };
   try {
+    // Renouvellement sur changement (socle v3.41.0) quand le moteur est seul à écrire les prix et
+    // qu'on sait quand : un passage sans écriture depuis ne redemande aucun prix (2 lectures de
+    // disponibilité seulement). Sinon, renouvellement par âge continu, comme avant la bascule.
+    const renewal = gridRenewal({ mode: pushMode(), halted: await isHalted(), writtenAt: await pricesWrittenAt() });
     const report = await runPriceGridJob(
-      { key: PRICE_GRID_KEY, composition: PRICE_GRID_COMPOSITION, incremental: true },
+      { key: PRICE_GRID_KEY, composition: PRICE_GRID_COMPOSITION, incremental: true, staleHours: GRID_STALE_HOURS },
       {
         store: stringStore(),
-        build: (previous) => computePriceGrid(calls, previous),
+        build: (previous) => computePriceGrid(calls, previous, renewal),
         dry,
         notify: (n) => sendNtfy(n.body, { title: `[Tarifs] ${n.title}`, priority: n.priority, tags: ["moneybag", "warning"] }),
       },
@@ -60,6 +66,7 @@ export async function GET(request: NextRequest) {
       stalled: report.stalled,
       reason: report.reason,
       alert: report.alert,
+      renewal: renewal ? `sur changement (prix écrits le ${renewal.changedAt})` : "par âge",
       calls,
       ...(grid ? { rows: grid.rows.length, columns: grid.columns.length, pricesShown: grid.pricesShown } : {}),
       ...(dry && grid ? { grid } : {}),
