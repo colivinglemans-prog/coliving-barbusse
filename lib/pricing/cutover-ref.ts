@@ -19,7 +19,12 @@ export interface CutoverRef {
   provisional?: boolean;
 }
 
-export const CUTOVER_REF: CutoverRef = { date: refFile.date, nights: refFile.nights as CutoverRef["nights"] };
+// Le JSON est inféré en `number[]` une fois rempli : sa forme est vérifiée par le test du fichier
+// de référence (tests/pricing/cutover.test.ts), d'où le passage par `unknown`.
+export const CUTOVER_REF: CutoverRef = {
+  date: refFile.date as string | null,
+  nights: refFile.nights as unknown as CutoverRef["nights"],
+};
 
 /** Construit une référence depuis une photo Beds24 (même règle que le script du 30/11). */
 export function refFromSnapshot(snapshot: PriceSnapshot, provisional: boolean): CutoverRef {
