@@ -14,10 +14,13 @@ import {
 import { CHART_AXIS, CHART_GRID, chartEuro } from "@sejour/socle/lib/chart-theme";
 import { PERIOD_PALETTE } from "@sejour/socle/lib/calendar-lanes";
 import type { NightRow } from "@/lib/pricing/dashboard-payload";
-import { BEYOND_COLOUR, ENGINE_COLOUR, EVENT_FILL, LAST_YEAR_COLOUR, dayMonth } from "./format";
+import { BEYOND_COLOUR, ENGINE_COLOUR, EVENT_FILL, LAST_YEAR_COLOUR, SUGGESTED_COLOUR, dayMonth } from "./format";
 
 /**
- * Les nuits à venir : Beyond en trait plein, moteur en tirets, bande ±10 % autour de Beyond.
+ * Les nuits à venir : le prix publié dans Beds24 en trait plein, l'**envoi du moteur** (ce que
+ * `push.ts` écrira, prix forcés, baisses et rampe compris) en tirets, le prix suggéré par Beyond
+ * (témoin) en pointillé fin, bande ±10 % autour du prix publié. Une nuit en quarantaine porte un
+ * point ambre sur l'envoi : elle gardera son prix publié.
  * Une nuit vendue porte un point plein, une nuit bloquée un point creux — la lecture tient en
  * niveaux de gris. Les grands événements et les fêtes sont en bandeau.
  *
@@ -38,10 +41,12 @@ export default function PricingChart({
 }) {
   const data = useMemo(
     () =>
-      nights.map(([date, beyond, engine, , , state, , lastYear]) => ({
+      nights.map(([date, beyond, , , , state, , lastYear, target, , , suggested, quarantined]) => ({
         date,
         beyond,
-        engine,
+        engine: target,
+        suggested,
+        held: quarantined ? target : null,
         band: [Math.round(beyond * 0.9), Math.round(beyond * 1.1)],
         sold: state === 1 ? beyond : null,
         blocked: state === 2 ? beyond : null,
@@ -107,6 +112,21 @@ export default function PricingChart({
             strokeDasharray="5 4"
             dot={false}
             connectNulls={false}
+            isAnimationActive={false}
+          />
+          <Line
+            dataKey="suggested"
+            stroke={SUGGESTED_COLOUR}
+            strokeWidth={1.5}
+            strokeDasharray="2 3"
+            dot={false}
+            connectNulls={false}
+            isAnimationActive={false}
+          />
+          <Line
+            dataKey="held"
+            stroke="transparent"
+            dot={{ r: 3.5, fill: "#ffffff", stroke: "#b45309", strokeWidth: 2 }}
             isAnimationActive={false}
           />
           <Line

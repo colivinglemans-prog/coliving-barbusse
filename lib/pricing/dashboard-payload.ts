@@ -6,6 +6,10 @@ import { eventNights, nightCategories } from "./engine";
 import type { EngineConfig } from "./engine-config";
 import type { EngineComparison } from "./engine-comparison";
 import type { PriceSnapshot, ShadowPrices } from "./snapshot";
+import { CUTOVER } from "./cutover";
+import { refFromSnapshot, type CutoverRef } from "./cutover-ref";
+import { price1For } from "./guards";
+import type { TargetNight } from "./push-plan";
 import type { BookingOfWeek, WeeklyReport } from "./weekly-report";
 import { realizedByNight, realizedForEvent } from "./realized";
 
@@ -26,9 +30,12 @@ export const FIRST_MONDAY = "2026-11-09";
 export type NightState = 0 | 1 | 2;
 
 /**
- * `[date, prix Beyond, prix moteur, séjour min. Beyond, séjour min. moteur, état, catégorie,
- * réalisé estimé de la nuit J − 364]` — même jour de semaine l'an dernier, `null` si elle n'a pas
- * été vendue (voir `./realized`, c'est une estimation).
+ * `[date, prix publié (Beds24), moteur brut, séjour min. publié, séjour min. moteur brut, état,
+ * catégorie, réalisé estimé J − 364, envoi (price1 que le moteur écrira), séjour min. envoyé,
+ * source de l'envoi, prix suggéré par Beyond (témoin), en quarantaine]`.
+ *
+ * Les colonnes 0 à 7 n'ont pas bougé. « Envoi » est ce que `lib/pricing/push.ts` écrit (prix forcés,
+ * baisses et rampe compris), en `price1` comme le prix publié (relecture Fable du 30/11).
  */
 export type NightRow = [
   date: string,
@@ -39,7 +46,48 @@ export type NightRow = [
   state: NightState,
   category: string | null,
   lastYear: number | null,
+  target: number | null,
+  minStayTarget: number | null,
+  source: TargetNight["source"] | null,
+  suggested: number | null,
+  quarantined: 0 | 1,
 ];
+
+/** Cible de l'envoi pour une nuit (prix **effectif**, comme `buildTargets`). */
+export type TargetMap = Readonly<Record<string, TargetNight>>;
+
+/**
+ * Référence à utiliser pour reconstituer l'envoi, **même règle que l'envoi** : le fichier versionné
+ * s'il est rempli ; sinon, avant la bascule seulement, la photo du jour marquée provisoire ; après,
+ * rien (l'envoi réel serait rejeté).
+ */
+export function referenceForDashboard(snapshot: PriceSnapshot, fileRef: CutoverRef): CutoverRef | null {
+  if (fileRef.date) return fileRef;
+  return snapshot.date < CUTOVER.startedOn ? refFromSnapshot(snapshot, true) : null;
+}
+
+export interface CutoverView {
+  startedOn: string;
+  /** La bascule a eu lieu (date de la photo ≥ `startedOn`). */
+  started: boolean;
+  /** Issue du dernier passage de l'envoi (`null` si inconnue). */
+  lastOutcome: string | null;
+  lastMode: string | null;
+  lastAt: string | null;
+  /** Jour de la référence, « provisoire » ou `null`. */
+  reference: string | null;
+  referenceProblems: string[];
+  /** La courbe « Envoi » est affichée (photo du jour, non relue à une date passée). */
+  targetsShown: boolean;
+  /** Envoi contre Beyond suggéré (ou publié sans témoin), sur les nuits libres. */
+  verdict: {
+    against: "beyond" | "published";
+    nights: number;
+    within10Pct: number | null;
+    medianGapPct: number | null;
+    bySource: Record<string, number>;
+  } | null;
+}
 
 export interface PricingEventRow {
   key: string;
@@ -52,6 +100,9 @@ export interface PricingEventRow {
   lastNight: string;
   beyondAvg: number | null;
   engineAvg: number | null;
+  /** Moyenne de l'envoi (price1) et du prix suggéré par Beyond sur les nuits de l'événement. */
+  targetAvg: number | null;
+  suggestedAvg: number | null;
   floor: number;
   /** Prix Beyond ÷ médiane du mois hors événements (rapport hebdo), si calculé. */
   monthRatio: number | null;
@@ -93,6 +144,7 @@ export interface PricingPayload {
   trend: { date: string; within10Pct: number | null }[];
   events: PricingEventRow[];
   bookings: PricingBookingItem[];
+  cutover: CutoverView;
 }
 
 const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
@@ -115,8 +167,17 @@ export function buildPricingPayload(input: {
   comparison: EngineComparison | null;
   reasons: Record<string, string[]>;
   trend: { date: string; within10Pct: number | null }[];
+  /** Cibles de l'envoi reconstituées sur la photo (`null` = non affichées). */
+  targets?: TargetMap | null;
+  /** Prix suggérés par Beyond (témoin du jour de la photo). */
+  suggested?: Readonly<Record<string, number | null>>;
+  quarantined?: readonly string[];
+  cutover?: Omit<CutoverView, "verdict" | "targetsShown" | "started" | "startedOn">;
 }): PricingPayload {
   const { today, snapshot, shadow, stays, events, config, report, comparison } = input;
+  const targets = input.targets ?? null;
+  const suggested = input.suggested ?? {};
+  const quarantined = new Set(input.quarantined ?? []);
 
   const sold = stays.filter((b) => countsAsSold(b.status));
   const isSold = (d: string) => sold.some((b) => b.arrival <= d && d < b.departure);
@@ -130,6 +191,7 @@ export function buildPricingPayload(input: {
     const [price, minStay, available] = snapshot.days[d];
     const e = shadow?.days[d];
     const state: NightState = available === 1 ? 0 : isSold(d) ? 1 : 2;
+    const t = targets?.[d];
     return [
       d,
       price,
@@ -139,6 +201,11 @@ export function buildPricingPayload(input: {
       state,
       categories.get(d) ?? null,
       lastYear[addDays(d, -364)] ?? null,
+      t ? price1For(t.price, t.minStay) : null,
+      t ? t.minStay : null,
+      t ? t.source : null,
+      typeof suggested[d] === "number" ? (suggested[d] as number) : null,
+      quarantined.has(d) ? 1 : 0,
     ];
   });
 
@@ -163,6 +230,15 @@ export function buildPricingPayload(input: {
       lastNight: covered.at(-1)!,
       beyondAvg: round(mean(covered.map((n) => snapshot.days[n][0]))),
       engineAvg: round(mean(covered.flatMap((n) => (shadow?.days[n] ? [shadow.days[n][0]] : [])))),
+      // Une nuit en quarantaine garde son prix publié : c'est lui qui compte dans la moyenne envoyée.
+      targetAvg: round(
+        mean(
+          covered.flatMap((n) =>
+            targets?.[n] ? [quarantined.has(n) ? snapshot.days[n][0] : price1For(targets[n].price, targets[n].minStay)] : [],
+          ),
+        ),
+      ),
+      suggestedAvg: round(mean(covered.flatMap((n) => (typeof suggested[n] === "number" ? [suggested[n] as number] : [])))),
       floor: rule.floor,
       monthRatio: report.events.find((r) => r.name === e.name)?.ratio ?? null,
       soldNights,
@@ -193,7 +269,36 @@ export function buildPricingPayload(input: {
   const { bookings: _omitted, ...reportWithoutBookings } = report;
   void _omitted;
 
+  /* Verdict : l'envoi contre Beyond suggéré (repli : le prix publié), nuits libres seulement. */
+  const free = nights.filter((n) => n[5] === 0 && n[8] != null);
+  const withWitness = free.filter((n) => n[11] != null);
+  const against: "beyond" | "published" = withWitness.length ? "beyond" : "published";
+  const pool = against === "beyond" ? withWitness : free;
+  const gaps = pool.map((n) => n[8]! / (against === "beyond" ? n[11]! : n[1]) - 1).sort((a, b) => a - b);
+  const bySource: Record<string, number> = {};
+  for (const n of free) bySource[n[10]!] = (bySource[n[10]!] ?? 0) + 1;
+  const verdict = targets
+    ? {
+        against,
+        nights: pool.length,
+        within10Pct: pool.length ? gaps.filter((g) => Math.abs(g) <= 0.1).length / pool.length : null,
+        medianGapPct: gaps.length ? Math.round(gaps[gaps.length >> 1] * 1000) / 10 : null,
+        bySource,
+      }
+    : null;
+
   return {
+    cutover: {
+      startedOn: CUTOVER.startedOn,
+      started: snapshot.date >= CUTOVER.startedOn,
+      lastOutcome: input.cutover?.lastOutcome ?? null,
+      lastMode: input.cutover?.lastMode ?? null,
+      lastAt: input.cutover?.lastAt ?? null,
+      reference: input.cutover?.reference ?? null,
+      referenceProblems: input.cutover?.referenceProblems ?? [],
+      targetsShown: targets !== null,
+      verdict,
+    },
     today,
     snapshotDate: snapshot.date,
     decisionDate: DECISION_DATE,

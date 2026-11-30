@@ -50,10 +50,16 @@ describe("porte unique d'écriture des prix", () => {
     expect(keepalive.text).not.toMatch(/writeCalendar|updateCalendar/);
   });
 
-  it("aucune route du dashboard n'importe le module d'envoi, sauf pour le coupe-circuit", () => {
+  it("aucune route du dashboard n'écrit : seuls le coupe-circuit et la page Pricing (lecture) importent l'envoi", () => {
     const dashboard = all.filter((f) => f.path.startsWith("app/api/dashboard/") && /pricing\/push/.test(f.text));
-    expect(dashboard.map((f) => f.path)).toEqual(["app/api/dashboard/pricing/halt/route.ts"]);
-    expect(dashboard[0].text).not.toMatch(/runPricingPush|writeCalendar/);
+    expect(dashboard.map((f) => f.path).sort()).toEqual([
+      "app/api/dashboard/pricing/halt/route.ts",
+      "app/api/dashboard/pricing/route.ts",
+    ]);
+    for (const f of dashboard) expect(f.text, f.path).not.toMatch(/runPricingPush|writeCalendar|updateCalendar/);
+    // La page Pricing lit seulement : jamais le coupe-circuit, une lecture Beds24 ni une écriture Redis.
+    const page = dashboard.find((f) => f.path === "app/api/dashboard/pricing/route.ts")!;
+    expect(page.text).not.toMatch(/setHalt|clearHalt|readCalendar|getRedis|setJson/);
   });
 
   it("le jeton Beyond n'est lu que par le témoin, et le client Beyond ne parle pas à Beds24", () => {

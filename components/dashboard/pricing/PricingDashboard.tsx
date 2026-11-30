@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Line, LineChart, ReferenceLine, ResponsiveContainer, YAxis } from "recharts";
 import MetricCard from "@sejour/socle/components/stats/MetricCard";
 import { addDays, daysBetween } from "@sejour/socle/lib/dates";
 import type { PricingPayload, NightRow } from "@/lib/pricing/dashboard-payload";
@@ -18,6 +17,7 @@ import {
   ENGINE_COLOUR,
   EVENT_FILL,
   LAST_YEAR_COLOUR,
+  SUGGESTED_COLOUR,
   dayMonth,
   euros,
   pct,
@@ -77,7 +77,7 @@ export default function PricingDashboard() {
       nights: withLastYear.length,
       lastYear: avg(withLastYear.map((n) => n[7]! * (1 + (uplift ?? 0)))),
       beyond: avg(withLastYear.map((n) => n[1])),
-      engine: avg(withLastYear.flatMap((n) => (n[2] != null ? [n[2]] : []))),
+      engine: avg(withLastYear.flatMap((n) => (n[8] != null ? [n[12] === 1 ? n[1] : n[8]] : []))),
     };
   }, [visible, uplift]);
   const selectedRow = useMemo(
@@ -90,49 +90,67 @@ export default function PricingDashboard() {
   }
   if (!data) return <p className="text-sm text-slate-400">Chargement…</p>;
 
-  const c = data.comparison;
-  const reached = c?.within10Pct != null && c.within10Pct >= data.threshold;
-  const daysLeft = daysBetween(data.today, data.decisionDate);
+  const cv = data.cutover;
+  const v = cv.verdict;
   const rv = data.report.revenue;
+  const pub = cv.started ? "Publié" : "Beyond (publié)";
+  const notWritten = cv.started && cv.lastMode === "live" && cv.lastOutcome !== "written" && cv.lastOutcome !== "nothing";
+  const notLive = cv.started && cv.lastMode !== "live";
+  const lastAt = cv.lastAt ? new Date(cv.lastAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
 
   return (
     <div className="space-y-6">
       <PushHealth />
       <p className="rounded-2xl bg-slate-100 px-4 py-3 text-xs leading-snug text-slate-600">
-        <strong>Simulation</strong> : le moteur maison calcule ses prix mais n&apos;envoie rien à Beds24.
-        Tous les prix sont des <strong>nuits de base pour 9 personnes au plus, avant majoration du canal et
-        frais</strong> : ils se comparent entre eux, pas au chiffre d&apos;affaires.
-        {data.snapshotDate !== data.today && (
+        {cv.started && !notLive ? (
+          <>
+            <strong>Le moteur écrit les prix</strong> : <em>Publié</em> est ce que Beds24 affiche, <em>Envoi du moteur</em> ce
+            que l&apos;envoi quotidien écrit{lastAt ? ` (dernier passage le ${lastAt})` : ""}.
+          </>
+        ) : cv.started ? (
+          <span className="font-semibold text-amber-700">
+            Bascule commencée mais l&apos;envoi n&apos;est pas encore en réel (dernier passage « {cv.lastMode ?? "inconnu"} »{lastAt ? `, le ${lastAt}` : ""}) :
+            les prix publiés ne bougent pas.
+          </span>
+        ) : (
+          <>
+            <strong>Envoi à blanc</strong> jusqu&apos;au {shortDate(cv.startedOn)} : la courbe <em>Envoi du moteur</em> est ce
+            qui sera écrit à la bascule (prix forcés, baisses et rampe compris).
+          </>
+        )}{" "}
+        Prix de base pour 9 personnes au plus, avant majoration du canal et frais.
+        {cv.reference && <span className="block">Référence de bascule : {cv.reference}.</span>}
+        {cv.referenceProblems.length > 0 && (
+          <span className="mt-1 block text-amber-700">Envoi réel bloqué : {cv.referenceProblems.join(" · ")}</span>
+        )}
+        {notWritten && (
+          <span className="mt-1 block font-semibold text-amber-700">
+            Dernier envoi « {cv.lastOutcome} » : la courbe Envoi du moteur n&apos;est pas partie.
+          </span>
+        )}
+        {!cv.targetsShown && (
           <span className="mt-1 block text-amber-700">
-            La photo du jour manque : données du relevé du {shortDate(data.snapshotDate)}.
+            Envoi du moteur non affiché : photo du {shortDate(data.snapshotDate)} (pas celle du jour).
           </span>
         )}
       </p>
 
-      {/* 1. Verdict */}
+      {/* 1. Envoi du moteur contre Beyond */}
       <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Verdict au {shortDate(data.snapshotDate)}</p>
-        <p className={`mt-1.5 text-lg font-semibold ${reached ? "text-emerald-700" : "text-slate-900"}`}>
-          Moteur à ±10 % de Beyond sur {pct(c?.within10Pct)} des nuits ordinaires
-          <span className="font-normal text-slate-500"> (seuil de bascule {pct(data.threshold)})</span>
-        </p>
-        <p className="mt-1 text-sm text-slate-500">
-          Écart médian {signedPct(c?.medianGapPct)} · moteur plus cher sur {c?.engineHigher ?? "—"} nuits, moins cher
-          sur {c?.engineLower ?? "—"} · {daysLeft > 0 ? `J-${daysLeft} avant la décision du ${shortDate(data.decisionDate)}` : "date de décision passée"}
-        </p>
-        <p className="mt-1 text-xs text-slate-400">
-          Second critère, à suivre de ton côté : au moins 3 corrections manuelles par mois dans Beyond.
-        </p>
-        {data.trend.filter((t) => t.within10Pct != null).length >= 2 && (
-          <div className="mt-3 h-16 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data.trend.map((t) => ({ ...t, v: t.within10Pct == null ? null : t.within10Pct * 100 }))}>
-                <YAxis domain={[0, 100]} hide />
-                <ReferenceLine y={data.threshold * 100} stroke="#94a3b8" strokeDasharray="3 3" />
-                <Line dataKey="v" stroke={ENGINE_COLOUR} strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Au {shortDate(data.snapshotDate)}</p>
+        {v ? (
+          <>
+            <p className="mt-1.5 text-lg font-semibold text-slate-900">
+              Envoi du moteur à ±10 % {v.against === "beyond" ? "du prix suggéré par Beyond" : "du prix publié"} sur{" "}
+              {pct(v.within10Pct)} des nuits libres
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              Écart médian {signedPct(v.medianGapPct)} sur {v.nights} nuits · moteur {v.bySource.engine ?? 0} · rampe{" "}
+              {v.bySource.ramp ?? 0} · prix forcés {v.bySource.override ?? 0} · en baisse {v.bySource.markdown ?? 0}
+            </p>
+          </>
+        ) : (
+          <p className="mt-1.5 text-sm text-slate-500">Envoi du moteur non disponible pour cette photo.</p>
         )}
       </section>
 
@@ -175,7 +193,16 @@ export default function PricingDashboard() {
           </p>
         )}
         <PricingChart nights={visible} selected={selected} onSelect={setSelected} uplift={uplift} />
-        <Legend showLastYear={uplift != null} />
+        <Legend
+          showLastYear={uplift != null}
+          published={pub}
+          showTarget={cv.targetsShown}
+          showSuggested={data.nights.some((n) => n[11] != null)}
+          showHeld={data.nights.some((n) => n[12] === 1)}
+        />
+        {data.nights.some((n) => n[12] === 1) && lastAt && (
+          <p className="mt-1 text-xs text-slate-400">Quarantaine relevée au passage de l&apos;envoi du {lastAt}.</p>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-1 text-xs text-slate-500">
           <span className="mr-1">Réalisé 2026, majoré de :</span>
           {UPLIFTS.map((u) => (
@@ -199,7 +226,7 @@ export default function PricingDashboard() {
           <p className="mt-2 text-xs text-slate-500">
             {windowSummary.nights === 0
               ? "Aucune nuit vendue l'an dernier sur les dates équivalentes de cette fenêtre."
-              : `Sur les ${windowSummary.nights} nuits vendues l'an dernier (même jour de semaine, J − 364) : réalisé +${Math.round(uplift * 100)} % ${euros(windowSummary.lastYear)} · Beyond ${euros(windowSummary.beyond)} · moteur ${euros(windowSummary.engine)}.`}
+              : `Sur les ${windowSummary.nights} nuits vendues l'an dernier (même jour de semaine, J − 364) : réalisé +${Math.round(uplift * 100)} % ${euros(windowSummary.lastYear)} · ${cv.started ? "publié" : "Beyond (publié)"} ${euros(windowSummary.beyond)} · envoi ${euros(windowSummary.engine)}.`}
             <span className="block text-slate-400">
               Réalisé estimé : brut − ménage 280 € − linge 15 €/pers., ÷ majoration actuelle du canal, − 10 €/pers. au-delà de 9.
               Ordre de grandeur seulement : Airbnb fondait le ménage dans le prix début 2026, et Booking est passé de ×1,15 à ×1,25 en septembre.
@@ -218,7 +245,7 @@ export default function PricingDashboard() {
           />
           <span>(ou touche la courbe)</span>
         </label>
-        {selectedRow && <NightDetail row={selectedRow} reasons={data.reasons[selectedRow[0]] ?? []} />}
+        {selectedRow && <NightDetail row={selectedRow} reasons={data.reasons[selectedRow[0]] ?? []} published={pub} />}
       </section>
 
       {/* 3. Cartes */}
@@ -234,16 +261,24 @@ export default function PricingDashboard() {
           value={euros(rv.revpan90)}
           definition="CA déjà réservé sur les 90 prochaines nuits, divisé par 90."
         />
-        <MetricCard
-          label="Coût Beyond estimé"
-          value={euros(rv.beyondCostYear)}
-          definition="1 % du CA réservé de l'année, y compris les contrats négociés à la main où son prix n'a joué aucun rôle."
-        />
+        {cv.started ? (
+          <MetricCard
+            label="Nuits bridées par la rampe"
+            value={v ? String(v.bySource.ramp ?? 0) : "—"}
+            definition="Nuits ordinaires de 2027 dont l'envoi est encore retenu à ±10 % par semaine autour du prix Beyond de la bascule (jusqu'au 01/02/2027)."
+          />
+        ) : (
+          <MetricCard
+            label="Coût Beyond estimé"
+            value={euros(rv.beyondCostYear)}
+            definition="1 % du CA réservé de l'année, y compris les contrats négociés à la main où son prix n'a joué aucun rôle."
+          />
+        )}
         <MetricCard
           label="Nuits vendues cette semaine"
-          value={String(c?.sold.nights ?? data.report.sold.nights)}
-          sub={c?.sold.nights ? `Beyond ${euros(c.sold.beyondAvg)} · moteur ${euros(c.sold.engineAvg)}` : undefined}
-          definition="Prix de base affiché la veille de la vente, Beyond contre moteur : le signal le plus parlant."
+          value={String(data.comparison?.sold.nights ?? data.report.sold.nights)}
+          sub={data.comparison?.sold.nights ? `${pub} ${euros(data.comparison.sold.beyondAvg)} · moteur brut ${euros(data.comparison.sold.engineAvg)}` : undefined}
+          definition="Prix de base affiché la veille de la vente (publié), comparé au moteur brut."
         />
       </section>
 
@@ -251,8 +286,9 @@ export default function PricingDashboard() {
       <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
         <h2 className="text-base font-semibold text-slate-900">Grands événements</h2>
         <p className="mt-1 text-xs text-slate-400">
-          À 60 jours de l&apos;événement, s&apos;il n&apos;est pas vendu et que le prix dépasse 1,5 fois le réalisé 2026, on baisse.
-          Touche un événement pour voir l&apos;évolution de son prix.
+          Prix figés sur la référence de bascule, puis baisse automatique de 10 % toutes les 3 semaines dès J-120 tant
+          que rien n&apos;est vendu (gelée dès une nuit vendue), jamais sous le plancher. Touche un événement pour voir
+          l&apos;évolution de son prix.
         </p>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           {data.events.map((e) => (
@@ -272,9 +308,10 @@ export default function PricingDashboard() {
                 Nuits du {dayMonth(e.firstNight)} au {dayMonth(e.lastNight)} · {e.soldNights}/{e.totalNights} vendues
               </p>
               <p className="mt-2 text-sm">
-                <span style={{ color: BEYOND_COLOUR }}>Beyond {euros(e.beyondAvg)}</span>
+                <span style={{ color: BEYOND_COLOUR }}>{pub} {euros(e.beyondAvg)}</span>
                 {" · "}
-                <span style={{ color: ENGINE_COLOUR }}>moteur {euros(e.engineAvg)}</span>
+                <span style={{ color: ENGINE_COLOUR }}>envoi {euros(e.targetAvg)}</span>
+                {e.suggestedAvg != null && <span style={{ color: SUGGESTED_COLOUR }}> · Beyond suggère {euros(e.suggestedAvg)}</span>}
                 <span className="text-slate-400"> · plancher {euros(e.floor)}</span>
                 {e.monthRatio != null && <span className="text-slate-400"> · ×{e.monthRatio} la médiane du mois</span>}
               </p>
@@ -286,12 +323,12 @@ export default function PricingDashboard() {
                       (uplift ? `, soit ${euros(e.lastEdition.avg * (1 + uplift))} à +${Math.round(uplift * 100)} %` : "")}
                 </p>
               )}
-              <p className={`mt-1 text-xs ${e.overdue ? "font-semibold text-amber-700" : "text-slate-500"}`}>
+              <p className="mt-1 text-xs text-slate-500">
                 {e.status === "vendu"
                   ? "Vendu"
-                  : e.overdue
-                    ? `${e.status === "partiel" ? "Partiellement vendu" : "Invendu"} — J-60 dépassé (${shortDate(e.decideBy)}) : à trancher`
-                    : `${e.status === "partiel" ? "Partiellement vendu" : "Invendu"} · à trancher le ${shortDate(e.decideBy)} si toujours invendu`}
+                  : e.status === "partiel"
+                    ? "Partiellement vendu : baisse automatique gelée"
+                    : "Invendu · baisse automatique dès J-120"}
               </p>
             </button>
           ))}
@@ -368,17 +405,42 @@ function clampRange(from: string, to: string): string {
   return daysBetween(from, to) > 13 ? addDays(from, 13) : to;
 }
 
-function Legend({ showLastYear }: { showLastYear: boolean }) {
+function Legend({
+  showLastYear,
+  published,
+  showTarget,
+  showSuggested,
+  showHeld,
+}: {
+  showLastYear: boolean;
+  published: string;
+  showTarget: boolean;
+  showSuggested: boolean;
+  showHeld: boolean;
+}) {
   return (
     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
       <span className="flex items-center gap-1.5">
-        <span className="inline-block h-0.5 w-5" style={{ background: BEYOND_COLOUR }} /> Beyond
+        <span className="inline-block h-0.5 w-5" style={{ background: BEYOND_COLOUR }} /> {published}
       </span>
+      {showTarget && (
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block w-5 border-t-2 border-dashed" style={{ borderColor: ENGINE_COLOUR }} /> Envoi du moteur
+        </span>
+      )}
+      {showSuggested && (
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block w-5 border-t-2 border-dotted" style={{ borderColor: SUGGESTED_COLOUR }} /> Beyond suggère
+        </span>
+      )}
+      {showHeld && (
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-full border-2" style={{ background: "#ffffff", borderColor: "#b45309" }} />{" "}
+          quarantaine (garde son prix)
+        </span>
+      )}
       <span className="flex items-center gap-1.5">
-        <span className="inline-block w-5 border-t-2 border-dashed" style={{ borderColor: ENGINE_COLOUR }} /> Moteur
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block h-2.5 w-5" style={{ background: BEYOND_COLOUR, opacity: 0.12 }} /> Beyond ±10 %
+        <span className="inline-block h-2.5 w-5" style={{ background: BEYOND_COLOUR, opacity: 0.12 }} /> {published} ±10 %
       </span>
       <span className="flex items-center gap-1.5">
         <span className="inline-block h-2 w-2 rounded-full bg-slate-900" /> vendue
@@ -398,8 +460,15 @@ function Legend({ showLastYear }: { showLastYear: boolean }) {
   );
 }
 
-function NightDetail({ row, reasons }: { row: NightRow; reasons: string[] }) {
-  const [date, beyond, engine, minB, minE, state, category, lastYear] = row;
+const SOURCE_LABEL: Record<string, string> = {
+  engine: "moteur",
+  ramp: "moteur bridé par la rampe",
+  override: "prix forcé",
+  markdown: "prix forcé en baisse",
+};
+
+function NightDetail({ row, reasons, published }: { row: NightRow; reasons: string[]; published: string }) {
+  const [date, beyond, engine, minB, minE, state, category, lastYear, target, minT, source, suggested, held] = row;
   const guests = [9, 16, 20];
   return (
     <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">
@@ -408,16 +477,29 @@ function NightDetail({ row, reasons }: { row: NightRow; reasons: string[] }) {
         {category && <span className="font-normal text-slate-500"> · {category}</span>}
       </p>
       <p className="mt-1">
-        <span style={{ color: BEYOND_COLOUR }}>Beyond {euros(beyond)} (min. {minB} n)</span>
-        {" · "}
-        <span style={{ color: ENGINE_COLOUR }}>
-          moteur {euros(engine)}
-          {minE != null && ` (min. ${minE} n)`}
+        <span style={{ color: BEYOND_COLOUR }}>
+          {published} {euros(beyond)} (min. {minB} n)
         </span>
+        {target != null && (
+          <>
+            {" · "}
+            <span style={{ color: ENGINE_COLOUR }}>
+              envoi {euros(target)} (min. {minT} n, {SOURCE_LABEL[source ?? "engine"]})
+            </span>
+          </>
+        )}
+        {suggested != null && <span style={{ color: SUGGESTED_COLOUR }}> · Beyond suggère {euros(suggested)}</span>}
       </p>
-      {reasons.length > 0 && (
-        <p className="mt-1 text-xs text-slate-500">Moteur : {reasons.join(" · ")}</p>
+      {held === 1 && (
+        <p className="mt-1 text-xs font-medium text-amber-700">
+          En quarantaine (écart trop fort) : la nuit garde son prix publié, à valider.
+        </p>
       )}
+      <p className="mt-1 text-xs text-slate-500">
+        Moteur brut {euros(engine)} (prix payé, avant compensation de la remise de durée)
+        {minE != null && ` (min. ${minE} n)`}
+        {reasons.length > 0 && ` : ${reasons.join(" · ")}`}
+      </p>
       <p className="mt-1 text-xs" style={{ color: LAST_YEAR_COLOUR }}>
         Même jour de semaine l&apos;an dernier :{" "}
         {lastYear == null ? "pas vendu" : `vendu ~${euros(lastYear)} de base (estimation)`}
@@ -425,7 +507,7 @@ function NightDetail({ row, reasons }: { row: NightRow; reasons: string[] }) {
       <table className="mt-3 w-full text-xs">
         <thead>
           <tr className="text-left text-slate-400">
-            <th className="py-1 font-medium">Prix Beyond vu par le voyageur</th>
+            <th className="py-1 font-medium">Prix {target != null && held !== 1 ? "envoyé" : "publié"} vu par le voyageur</th>
             {guests.map((g) => (
               <th key={g} className="py-1 text-right font-medium">{g} pers.</th>
             ))}
@@ -439,7 +521,7 @@ function NightDetail({ row, reasons }: { row: NightRow; reasons: string[] }) {
                 {ch.note && <span className="text-slate-400"> · {ch.note}</span>}
               </td>
               {guests.map((g) => (
-                <td key={g} className="py-1 text-right text-slate-700">{euros(nightPriceFor(beyond, ch.factor, g))}</td>
+                <td key={g} className="py-1 text-right text-slate-700">{euros(nightPriceFor(held === 1 ? beyond : (target ?? beyond), ch.factor, g))}</td>
               ))}
             </tr>
           ))}

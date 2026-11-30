@@ -37,6 +37,8 @@ export function weekday(iso: string): string {
 /** Couleurs : Beyond et moteur se distinguent aussi par le trait (plein / tirets). */
 export const BEYOND_COLOUR = "#334155";
 export const ENGINE_COLOUR = "#0d9488";
+/** Prix suggéré par Beyond (témoin API), en pointillé fin. */
+export const SUGGESTED_COLOUR = "#64748b";
 /** Événements en ambre : la bande ±10 % (ardoise) et eux ne doivent pas se confondre. */
 export const EVENT_FILL = "#fde68a";
 /** Réalisé de l'an dernier : violet, en losanges, pour ne ressembler à aucune autre série. */

@@ -4,19 +4,15 @@ import { todayParis } from "@sejour/socle/lib/time";
 import { guard } from "@/lib/auth";
 import { getStays } from "@/lib/bookings";
 import { LE_MANS_EVENTS } from "@/lib/events";
-import {
-  buildPricingPayload,
-  mondaysUntil,
-} from "@/lib/pricing/dashboard-payload";
+import { buildPricingPayload, referenceForDashboard, type TargetMap } from "@/lib/pricing/dashboard-payload";
+import { CUTOVER_REF } from "@/lib/pricing/cutover-ref";
+import { CUTOVER } from "@/lib/pricing/cutover";
+import { getBeyondCalendarFromWitness } from "@/lib/pricing/beyond-witness";
+import { buildTargets, lastPushRun, referenceProblems } from "@/lib/pricing/push";
 import { computeEnginePrices } from "@/lib/pricing/engine";
 import { compareEngine } from "@/lib/pricing/engine-comparison";
 import { ENGINE_CONFIG } from "@/lib/pricing/engine-config";
-import {
-  loadShadows,
-  loadShadowsOn,
-  loadSnapshots,
-  loadSnapshotsOn,
-} from "@/lib/pricing/snapshot";
+import { loadShadows, loadSnapshots } from "@/lib/pricing/snapshot";
 import { buildWeeklyReport } from "@/lib/pricing/weekly-report";
 
 /**
@@ -41,16 +37,13 @@ export async function GET(request: NextRequest) {
   const today = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : todayParis();
 
   try {
-    const mondays = mondaysUntil(today);
-    const [snapshots, shadows, stays, mondaySnaps, mondayShadows] = await Promise.all([
+    const [snapshots, shadows, stays] = await Promise.all([
       loadSnapshots(today, 8),
       loadShadows(today, 8),
       getStays({
         departureFrom: `${Number(today.slice(0, 4)) - 1}-01-01`,
         arrivalTo: addDays(today, 400),
       }),
-      loadSnapshotsOn(mondays),
-      loadShadowsOn(mondays),
     ]);
 
     const latest = [...snapshots].reverse().find((s) => s.snapshot);
@@ -82,17 +75,26 @@ export async function GET(request: NextRequest) {
     });
     const reasons = Object.fromEntries(Object.entries(engine).map(([d, n]) => [d, n.reasons]));
 
-    const trend = mondays.map((date, i) => ({
-      date,
-      within10Pct:
-        compareEngine({
-          today: date,
-          snapshots: [mondaySnaps[i]],
-          shadows: [mondayShadows[i]],
-          events: LE_MANS_EVENTS,
-          config: ENGINE_CONFIG,
-        })?.within10Pct ?? null,
-    }));
+    // Ce que l'envoi écrira (prix forcés, baisses, rampe compris), reconstitué sur la photo du jour
+    // avec la même règle de référence que l'envoi. Seulement pour la photo du jour, pas en relecture
+    // d'une date passée ni sur une photo de repli (relecture Fable du 30/11).
+    const lastRun = await lastPushRun().catch(() => null);
+    const ref = referenceForDashboard(latest.snapshot, CUTOVER_REF);
+    const showTargets = !requested && snapDate === todayParis();
+    let targets: TargetMap | null = null;
+    if (showTargets) {
+      const calendar = Object.fromEntries(
+        Object.entries(latest.snapshot.days).map(([d, [price, minStay, available]]) => [
+          d,
+          { price, minStay, available: available === 1 },
+        ]),
+      );
+      targets = buildTargets(snapDate, calendar, Object.keys(calendar).length, {
+        ref,
+        markdownSteps: Object.fromEntries((lastRun?.markdown ?? []).map((b) => [b.id, b.step])),
+      });
+    }
+    const suggested = await getBeyondCalendarFromWitness(snapDate).catch(() => ({}));
 
     const payload = buildPricingPayload({
       today,
@@ -104,7 +106,17 @@ export async function GET(request: NextRequest) {
       report,
       comparison,
       reasons,
-      trend,
+      trend: [],
+      targets,
+      suggested,
+      quarantined: lastRun?.quarantined?.map((q) => q.date) ?? [],
+      cutover: {
+        lastOutcome: lastRun?.outcome ?? null,
+        lastMode: lastRun?.mode ?? null,
+        lastAt: lastRun?.at ?? null,
+        reference: ref ? (ref.provisional ? `${ref.date} (provisoire)` : ref.date) : null,
+        referenceProblems: snapDate >= CUTOVER.startedOn ? referenceProblems(ref, snapDate) : [],
+      },
     });
     return NextResponse.json(payload, { headers: NO_STORE });
   } catch (err) {
