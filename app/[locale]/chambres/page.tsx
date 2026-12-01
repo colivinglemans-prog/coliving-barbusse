@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import SleepingArrangement from "@/components/public/SleepingArrangement";
 import Amenities from "@/components/public/Amenities";
 import ReservationCalendar from "@/components/public/ReservationCalendar";
-import { alternatesFor, homePath, pageOpenGraph, pageTwitter, roomsPath } from "@/lib/seo";
+import { homePath, pageOpenGraph, pageTwitter } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site";
 import type { Locale } from "@/lib/i18n";
 
@@ -56,10 +56,11 @@ export async function generateMetadata({
     // l'indexer dans les cinq langues, et aucun lien du site n'y menait (le menu vise
     // `/{langue}#chambres`). Elle reste servie — `llms.txt` et l'agent IA y renvoient — mais
     // ne concurrence plus l'accueil ; elle sort aussi du sitemap (`app/sitemap.ts`).
-    alternates: alternatesFor(locale, homePath),
+    // Canonique seule, sans hreflang : la page ne fait pas partie du groupe de langues de l'accueil.
+    alternates: { canonical: `${SITE_URL}${homePath(locale)}` },
     // Bloc complet (`pageOpenGraph`) : sans lui la page héritait du titre et de l'URL de
     // l'accueil ; avec un bloc partiel, elle perdait image et `siteName` (fusion en surface).
-    openGraph: pageOpenGraph(locale, { title: t.metaTitle, description: t.metaDesc, url: `${SITE_URL}${roomsPath(locale)}` }),
+    openGraph: pageOpenGraph(locale, { title: t.metaTitle, description: t.metaDesc, url: `${SITE_URL}${homePath(locale)}` }),
     twitter: pageTwitter({ title: t.metaTitle, description: t.metaDesc }),
   };
 }
