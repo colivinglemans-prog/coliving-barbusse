@@ -252,7 +252,7 @@ libre de grand événement) : un signal, **jamais une hausse automatique**.
 - 24 Heures : 2 800 € (plancher 2 220 €) ; leurs nuits d'approche (`extendBefore`) ont leur propre
   plancher, `leadInFloor` 1 560 €.
 - **Plus de paliers d'anticipation sur les grands événements**.
-- Fêtes resserrées : du 23 au 26/12 et du 30/12 au 01/01.
+- Fêtes resserrées : du 24 au 26/12 (le 23 en est sorti le 01/12/2026 : 24 bloqué par l'exploitant, le 23 n'est plus qu'une fin de séjour) et du 30/12 au 01/01.
 - **Plancher hors événement : 330 € toute l'année** (2026-11-16, avant : 280 € de novembre à mars,
   300 € d'avril à octobre). Il est aligné sur le prix minimum relevé dans Beyond le même jour. Ce
   jour-là, une équipe de chantier réservée à 280 € a accepté sans discuter une nuit du jour même à

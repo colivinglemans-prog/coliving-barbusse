@@ -88,7 +88,9 @@ export const ENGINE_CONFIG: EngineConfig = {
   ],
   fixedPeriods: [
     // Resserrées sur les vraies nuits de fête (décision de l'exploitant, 2026-11-14).
-    { label: "Noël", from: "12-23", to: "12-26", price: 850, minStay: 3 },
+    // Le 23 sorti de Noël le 01/12/2026 (exploitant) : le 24 est bloqué (pas de ménage le 24 ni tôt
+    // le 25 pour l'arrivée du 25), le 23 n'est plus qu'une fin de séjour, au prix ordinaire.
+    { label: "Noël", from: "12-24", to: "12-26", price: 850, minStay: 3 },
     { label: "Nouvel An", from: "12-30", to: "01-01", price: 850, minStay: 3 },
   ],
   leadTime: [

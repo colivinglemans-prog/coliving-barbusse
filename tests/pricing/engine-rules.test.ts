@@ -33,11 +33,14 @@ describe("règles du moteur (corrections du 2026-11-14)", () => {
   it("les fêtes sont resserrées sur les vraies nuits", () => {
     const r = computeEnginePrices({
       today: "2026-11-14",
-      nights: nights(["2026-12-21", "2026-12-24", "2026-12-28", "2026-12-31", "2027-01-02"]),
+      nights: nights(["2026-12-21", "2026-12-23", "2026-12-24", "2026-12-28", "2026-12-31", "2027-01-02"]),
       events: [],
       config: ENGINE_CONFIG,
     });
     expect(r["2026-12-24"].reasons[0]).toMatch(/^Noël/);
+    // Décision du 01/12/2026 : le 23 est une nuit ordinaire (24 bloqué, fin de séjour seulement).
+    expect(r["2026-12-23"].reasons[0]).toMatch(/^base/);
+    expect(r["2026-12-23"].minStay).toBe(2);
     expect(r["2026-12-31"].reasons[0]).toMatch(/^Nouvel An/);
     expect(r["2026-12-21"].reasons[0]).toMatch(/^base/);
     expect(r["2026-12-28"].reasons[0]).toMatch(/^base/);
