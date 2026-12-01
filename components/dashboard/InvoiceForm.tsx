@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import type { InvoiceKind, InvoicePayload } from "@sejour/socle/lib/invoice-payload";
+import {
+  defaultInvoiceLanguage,
+  type InvoiceKind,
+  type InvoiceLanguage,
+  type InvoicePayload,
+} from "@sejour/socle/lib/invoice-payload";
 import { SITE_URL } from "@/lib/site";
 
 interface Props {
@@ -346,7 +351,16 @@ export default function InvoiceForm({ initial, bookingId, stripeId, paidAtCaveat
             <input
               className={inputClass}
               value={payload.country}
-              onChange={(e) => update("country", e.target.value)}
+              onChange={(e) => {
+                // La langue suit le pays (bilingue hors de France) ; elle reste corrigeable
+                // plus bas, dans « Langue de la facture ».
+                const country = e.target.value;
+                setPayload((p) => ({
+                  ...p,
+                  country,
+                  language: defaultInvoiceLanguage(country),
+                }));
+              }}
             />
           </div>
           <div>
@@ -476,6 +490,35 @@ export default function InvoiceForm({ initial, bookingId, stripeId, paidAtCaveat
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="mb-4">
+          <label className={labelClass}>Langue de la facture</label>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["fr", "Français"],
+                ["fr-en", "Français + anglais"],
+              ] as [InvoiceLanguage, string][]
+            ).map(([lang, label]) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => update("language", lang)}
+                className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                  payload.language === lang
+                    ? "bg-rose-500 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-gray-500">
+            Proposée selon le pays du client. Jamais d&apos;anglais seul : le français est
+            obligatoire sur une facture.
+          </p>
         </div>
 
         {payload.kind !== "standard" && (

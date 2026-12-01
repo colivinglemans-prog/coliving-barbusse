@@ -110,6 +110,21 @@ plateforme, qui l'interdit), et **jamais vers une adresse relais** (`@guest.book
 l'OTA (« THIS RESERVATION HAS BEEN PRE-PAID », « Payment charge is EUR … ») — à vider avant
 d'émettre, sinon elles s'impriment.
 
+### Facture bilingue français / anglais (socle v4.0.0, 01/12/2026)
+
+Demande d'une fédération étrangère. Le formulaire propose « Français » ou « Français + anglais »
+(sous « Type de facture ») ; le choix est **re-proposé quand le pays change** : français pour la
+France et l'outre-mer, bilingue ailleurs (`defaultInvoiceLanguage` du socle), corrigeable à la main.
+**Jamais d'anglais seul** : le français est obligatoire sur une facture (loi du 4 août 1994), une
+traduction peut s'y ajouter.
+
+- En bilingue, chaque libellé s'imprime « français / English » ; l'objet et la mention de TVA
+  ajoutent leur traduction (`mentions.en` dans `lib/invoice-config.ts`, relue par le percepteur).
+  **Si le comptable change l'article de TVA (293 B / 261 D 4°), modifier les deux langues.**
+- Restent en français seul les champs saisis (description, demandes du client, mention de taxe de
+  séjour, méthode de paiement) : y écrire les deux langues à la main si besoin.
+- Le mail généré par l'outil reste en français seul.
+
 ### Acompte et solde (séjours facturés en deux temps)
 
 Un séjour d'entreprise se règle en général par un acompte à la réservation puis un solde

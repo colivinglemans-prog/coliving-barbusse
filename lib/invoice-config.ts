@@ -36,6 +36,14 @@ export const INVOICE_TEMPLATE: InvoiceTemplateConfig = {
     vatNotice:
       "TVA non applicable, art. 293B du CGI (location meublée non professionnelle).",
     footerPrefix: "Coliving Barbusse",
+    // Traduction imprimée sous le français sur une facture bilingue (client hors de France).
+    // Relue par le percepteur le 01/12/2026 : la mention fiscale est traduite telle quelle, la
+    // question « 293 B ou 261 D 4° » restant ouverte chez le comptable.
+    en: {
+      subject: "Furnished holiday rental — Coliving Barbusse, Le Mans",
+      vatNotice:
+        "VAT not applicable, Article 293B of the French General Tax Code (CGI) (non-professional furnished rental).",
+    },
   },
 };
 
