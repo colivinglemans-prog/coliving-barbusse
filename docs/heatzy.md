@@ -173,6 +173,20 @@ Depuis le 2026-11-14 :
   Un jour de rotation, un verrou posé pour les arrivants n'est donc plus levé au départ des
   partants. Un verrou sans date garde l'ancienne règle (levé au premier départ). Logique pure :
   `lib/heating-locks.ts`. La carte affiche « jusqu'au départ du JJ/MM ».
+- **Override temporaire** (2026-11-30, admin) : sur la carte d'un radiateur, un mode (Confort, Éco,
+  Présence, Hors-gel — jamais Stop) et une durée (1, 2, 3, 4, 6, 8, 12 ou 24 h), **même hors
+  séjour**. Hachage Redis `heatzy:override` (radiateur → `{ mode, until, setAt }`), route
+  `POST /api/dashboard/heating/override` `{ deviceId, mode, hours }` / `DELETE ?deviceId=`
+  (`denyNonAdmin`). Pendant l'override, `heating-automation` **réapplique le mode à chaque
+  passage** (un bouton du Heatzy ne le défait pas ; ni consignes ramenées ni délestage pour lui),
+  `heating-reset` l'ignore, le dashboard n'en tire aucune alerte de chauffe et la préparation
+  d'arrivée l'écarte comme un verrouillé. À l'échéance, le passage suivant (≤ 15 min) le rend à
+  l'automatisation avec le mode du moment (`resetTarget` : hors-gel maison vide) et notifie en
+  **priorité 2** ; « Annuler » le fait tout de suite. Verrou et override s'excluent : la route
+  refuse un override sur un radiateur verrouillé (409), poser un verrou efface l'override. Mode
+  été : l'override n'est ni appliqué ni levé avant la fin du mode été. Logique pure :
+  `lib/heating-overrides.ts` (`tests/heating/overrides.test.ts`). Bandeau « Forcé en Confort
+  jusqu'à 18 h 30 ».
 
 ### Présence
 

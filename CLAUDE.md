@@ -74,6 +74,7 @@ app/
       heating/        # GET status radiateurs, POST contrôle mode
         control/      # POST changer mode device/zone/global
         lock/         # GET/POST verrouiller/déverrouiller devices
+        override/     # POST/DELETE forcer un mode N heures (admin), tenu par les crons
         summer-mode/  # GET/POST toggle mode été (suspend automation, all stop)
       water-heater/   # Ballon thermodynamique Cozytouch : GET état, control/ POST
       stats/          # Statistiques revenus
@@ -194,7 +195,7 @@ docs/journal.md § Conventions).
 - **Images externes** : Airbnb CDN (`a0.muscache.com`) configuré dans `next.config.ts`
 - **Droits photo** : ne jamais committer une image sans licence claire. Les photos de presse des organisateurs (ACO, Porsche Club Motorsport France) et les previews Getty/stock sont protégées — vérifier les métadonnées XMP (`dc:rights`, `xmpRights:Marked`) avant usage. Sources sûres : Wikimedia Commons (CC BY / CC BY-SA), Unsplash, ou nos propres photos. Une licence à attribution **exige** de remplir `BlogPostMeta.imageCredit` (auteur + page source + licence) : le crédit est rendu en légende sous la photo de l'article, avec le libellé localisé `PHOTO_CREDIT_LABEL`. **Exception décidée par l'hôte (2026-11-17)** : les photos du fabricant ou du vendeur d'un équipement **réellement présent dans la maison** (la cage Powergym de la salle de sport, `public/images/blog/salle-de-sport/`) sont acceptées, avec une légende qui en dit la source (« photo : Powergym », « photo du fabricant »). L'exception ne vaut pas pour les photos d'événements ou de lieux.
 - **Rôles auth** : `admin` (accès complet) et `viewer` (calendrier, chauffage et eau chaude en lecture/contrôle — `allowedPaths` de `proxy.ts`).
-  Depuis le 2026-11-20, sous `/api/dashboard/heating/*` le viewer garde la lecture et le pilotage des modes (`GET heating`, `GET heating/lock`, `GET heating/summer-mode`, `POST heating/control`) ; les réglages d'installation sont **admin seulement** dans la route (`denyNonAdmin`) : `POST lock`, `POST pilot-lock`, `POST summer-mode`, `POST add-device`, `GET scan`. La page ne les montrait déjà qu'à l'admin ; la matrice `doors` de `tests/deploy/site.ts` attend 403 viewer sur chacun.
+  Depuis le 2026-11-20, sous `/api/dashboard/heating/*` le viewer garde la lecture et le pilotage des modes (`GET heating`, `GET heating/lock`, `GET heating/summer-mode`, `POST heating/control`) ; les réglages d'installation sont **admin seulement** dans la route (`denyNonAdmin`) : `POST lock`, `POST`/`DELETE override`, `POST pilot-lock`, `POST summer-mode`, `POST add-device`, `GET scan`. La page ne les montrait déjà qu'à l'admin ; la matrice `doors` de `tests/deploy/site.ts` attend 403 viewer sur chacun.
   Mécanique dans `@sejour/socle/lib/auth` — voir sa CLAUDE.md, section « Lot 1 ».
   **Un jeton illisible vaut `viewer`, jamais `admin`** : aucun repli fail-open dans le `catch`
   de `getTokenRole` (historique : docs/journal.md § Conventions).
@@ -501,7 +502,7 @@ Trois portes, dans cet ordre. Aucune n'est suffisante seule.
 | Porte | Où | Ce qu'elle fait |
 |---|---|---|
 | `proxy.ts` | racine | Cookie exigé sur `/dashboard` et `/api/dashboard`. **Liste blanche** des chemins ouverts à `viewer` — l'ancien middleware tenait une liste noire de quatre préfixes, et c'est ainsi que `bookings` est resté ouvert. |
-| `guard` de route | `@/lib/auth` | `guard.denyNonAdmin(req)` en tête des routes sensibles : `invoices/prefill`, `bookings/[id]/notes`, `bookings/[id]/nuki-code`, `bookings/[id]/messages`, `bookings/[id]/stay-hours`, et les réglages du chauffage (`heating/lock` POST, `pilot-lock`, `summer-mode` POST, `add-device`, `scan`). Lecture ouverte au viewer : `stay-status` (identifiants et heures seulement). |
+| `guard` de route | `@/lib/auth` | `guard.denyNonAdmin(req)` en tête des routes sensibles : `invoices/prefill`, `bookings/[id]/notes`, `bookings/[id]/nuki-code`, `bookings/[id]/messages`, `bookings/[id]/stay-hours`, et les réglages du chauffage (`heating/lock` POST, `heating/override`, `pilot-lock`, `summer-mode` POST, `add-device`, `scan`). Lecture ouverte au viewer : `stay-status` (identifiants et heures seulement). |
 | DTO | `@sejour/socle/lib/booking-dto` | `/api/dashboard/bookings` projette vers `BookingListItem` (15 champs) ou `AdminBookingListItem` (+`price`, `email`, `mobile`, `phone`, `country`). |
 
 **Deux protections contre la fuite des `NUKI_PIN`**, fermée le 2026-09-11 (historique et
@@ -850,7 +851,7 @@ tout ce qui dépend de l'heure. Sans accord, **rien ne change** (tests de non-r�
   - **Consignes montées par les voyageurs ramenées toutes les 15 min** par `heating-automation` (boutons des Heatzy laissés libres, choix de l'hôte).
   - **Alerte de coupure** (`lib/power-cut.ts`) : 3 radiateurs ou plus hors ligne au même passage → coupure soupçonnée ; **toujours hors ligne au passage suivant** → ntfy priorité 5, puis « courant revenu » en priorité 1.
   - La charge du passage est mémorisée (`barbusse:heating:load`) pour le dashboard.
-- Températures de l'API en dixièmes (179 = 17,9 °C). **Mode été** (Redis `heatzy:summer-mode`) : automation et reset en no-op, `heating-health` reste actif. Devices tenus en hors-gel, ignorés par les crons : la **source** est Redis `heatzy:locked-devices` (posé depuis le dashboard) ; `LOCKED_DEVICES` n'est qu'un **repli**, lu quand Redis est injoignable. `alerts: false` sur un appareil de `data/heatzy-zones.json` : piloté, mais jamais dans une alerte (**Véranda D**, panne connue, 2026-11-14 ; voir docs/surveillance.md).
+- Températures de l'API en dixièmes (179 = 17,9 °C). **Mode été** (Redis `heatzy:summer-mode`) : automation et reset en no-op, `heating-health` reste actif. Devices tenus en hors-gel, ignorés par les crons : la **source** est Redis `heatzy:locked-devices` (posé depuis le dashboard) ; `LOCKED_DEVICES` n'est qu'un **repli**, lu quand Redis est injoignable. **Override temporaire** (2026-11-30, admin, Redis `heatzy:override`, `lib/heating-overrides.ts`) : un mode choisi (confort, éco, présence, hors-gel) tenu 1 à 24 h, même hors séjour — réappliqué par `heating-automation` à chaque passage, ignoré par `heating-reset`, levé à l'échéance avec le mode du moment et une ntfy priorité 2 ; exclusif du verrou (détail : docs/heatzy.md). `alerts: false` sur un appareil de `data/heatzy-zones.json` : piloté, mais jamais dans une alerte (**Véranda D**, panne connue, 2026-11-14 ; voir docs/surveillance.md).
 - **Préparation d'arrivée** (`/api/cron/arrival-readiness`, lecture seule) : serrure, radiateurs et ballon contrôlés la veille 19 h et le jour J (12h30, 15h30, 16h30), non-arrivée signalée le lendemain 9 h, pile de la serrure chaque matin ; silence 22 h–8 h. Détail : [docs/surveillance.md](docs/surveillance.md).
 - Détail (modes, scheduling, alertes, présence, dashboard, transitions, reset) : [docs/heatzy.md](docs/heatzy.md).
 

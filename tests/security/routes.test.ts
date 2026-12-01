@@ -129,6 +129,7 @@ describe("chauffage : réglages d'installation admin seulement", () => {
     "add-device": () => import("@/app/api/dashboard/heating/add-device/route"),
     "pilot-lock": () => import("@/app/api/dashboard/heating/pilot-lock/route"),
     lock: () => import("@/app/api/dashboard/heating/lock/route"),
+    override: () => import("@/app/api/dashboard/heating/override/route"),
     scan: () => import("@/app/api/dashboard/heating/scan/route"),
   };
 
@@ -137,12 +138,22 @@ describe("chauffage : réglages d'installation admin seulement", () => {
     ["add-device", "POST"],
     ["pilot-lock", "POST"],
     ["lock", "POST"],
+    ["override", "POST"],
+    ["override", "DELETE"],
     ["scan", "GET"],
   ])("viewer refusé sur %s %s", async (route, method) => {
     const { createToken } = await import("@/lib/auth");
     const mod = (await routes[route]()) as Handlers;
     const t = await createToken("viewer");
-    const req = method === "POST" ? post(`/api/dashboard/heating/${route}`, t) : get(`/api/dashboard/heating/${route}`, t);
+    const req =
+      method === "POST"
+        ? post(`/api/dashboard/heating/${route}`, t)
+        : method === "DELETE"
+          ? new NextRequest(`https://www.example.test/api/dashboard/heating/${route}?deviceId=d1`, {
+              method: "DELETE",
+              headers: { cookie: `dashboard_token=${t}` },
+            })
+          : get(`/api/dashboard/heating/${route}`, t);
     expect((await mod[method](req)).status).toBe(403);
   });
 });

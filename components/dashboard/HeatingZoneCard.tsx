@@ -21,6 +21,7 @@ interface HeatingZoneCardProps {
   onSetZoneMode: (zoneId: string, mode: string) => void;
   onSetDeviceMode: (did: string, mode: string) => void;
   onToggleLock?: (did: string, lock: boolean) => void;
+  onSetOverride?: (did: string, override: { mode: string; hours: number } | null) => void;
   loading?: boolean;
   role?: "admin" | "viewer";
   trends?: Map<string, TempTrend>;
@@ -40,6 +41,7 @@ export default function HeatingZoneCard({
   trends,
   presenceSince,
   onToggleLock,
+  onSetOverride,
 }: HeatingZoneCardProps) {
   const alertCount = devices.filter((d) => d.alerts.length > 0).length;
 
@@ -95,6 +97,7 @@ export default function HeatingZoneCard({
             device={device}
             onSetMode={onSetDeviceMode}
             onToggleLock={onToggleLock}
+            onSetOverride={onSetOverride}
             loading={loading}
             role={role}
             trend={trends?.get(device.did)}

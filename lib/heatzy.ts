@@ -3,9 +3,11 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { getRedis } from "./redis";
 import type { RadiatorReading } from "./radiator-load";
+import { parseOverride, type HeatingOverride } from "./heating-overrides";
 
 const LOCKS_KEY = "heatzy:locked-devices";
 const LOCK_UNTIL_KEY = "heatzy:locked-until";
+const OVERRIDE_KEY = "heatzy:override";
 const EXTRAS_KEY = "heatzy:extra-devices";
 const SUMMER_MODE_KEY = "heatzy:summer-mode";
 
@@ -324,6 +326,34 @@ export async function getLockUntil(): Promise<Record<string, string>> {
 export async function setLockUntil(did: string, until: string | null): Promise<void> {
   if (until) await getRedis().hset(LOCK_UNTIL_KEY, { [did]: until });
   else await getRedis().hdel(LOCK_UNTIL_KEY, did);
+}
+
+/**
+ * Overrides temporaires (`lib/heating-overrides.ts`), hachage radiateur → `{ mode, until, setAt }`.
+ * Lecture qui ne lève jamais : Redis injoignable ⇒ aucun override, l'automatisation reprend.
+ * Les valeurs illisibles sont ignorées. Échus compris : c'est à l'appelant de trier.
+ */
+export async function getOverrides(): Promise<Record<string, HeatingOverride>> {
+  try {
+    const value = await getRedis().hgetall<Record<string, unknown>>(OVERRIDE_KEY);
+    const out: Record<string, HeatingOverride> = {};
+    for (const [did, raw] of Object.entries(value ?? {})) {
+      const o = parseOverride(raw);
+      if (o) out[did] = o;
+    }
+    return out;
+  } catch (e) {
+    console.error("getOverrides Redis error:", e);
+    return {};
+  }
+}
+
+export async function setOverride(did: string, override: HeatingOverride): Promise<void> {
+  await getRedis().hset(OVERRIDE_KEY, { [did]: JSON.stringify(override) });
+}
+
+export async function clearOverride(did: string): Promise<void> {
+  await getRedis().hdel(OVERRIDE_KEY, did);
 }
 
 export async function getSummerMode(): Promise<boolean> {

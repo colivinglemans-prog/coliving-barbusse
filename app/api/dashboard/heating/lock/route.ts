@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getLockedDevices, getLockUntil, saveLockedDevices, setDeviceMode, setLockUntil } from "@/lib/heatzy";
+import { clearOverride, getLockedDevices, getLockUntil, saveLockedDevices, setDeviceMode, setLockUntil } from "@/lib/heatzy";
 import { getBookingsWithArchive } from "@/lib/bookings";
 import { lockUntilFor } from "@/lib/heating-locks";
 import { isExcludedStatus } from "@sejour/socle/lib/booking-status";
@@ -75,6 +75,8 @@ export async function POST(request: NextRequest) {
 
     // Save lock state (most important — persists even if Heatzy API fails)
     await saveLockedDevices(current);
+    // Verrou et override s'excluent : le verrou l'emporte (`lib/heating-overrides.ts`).
+    if (lock) await clearOverride(deviceId).catch((e) => console.error("Lock: override not cleared for", deviceId, e));
     if (!lock) await setLockUntil(deviceId, null).catch((e) => console.error("Lock: end date not cleared for", deviceId, e));
 
     // Then try to set device mode (best effort)

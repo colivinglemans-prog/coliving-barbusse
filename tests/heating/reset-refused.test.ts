@@ -32,6 +32,7 @@ vi.mock("@/lib/redis", () => ({
 vi.mock("@/lib/heatzy", () => ({
   getSummerMode: async () => false,
   getLockedDevices: async () => new Set<string>(),
+  getOverrides: async () => ({}),
   getFullZoneConfig: async () => ({
     zones: [
       {

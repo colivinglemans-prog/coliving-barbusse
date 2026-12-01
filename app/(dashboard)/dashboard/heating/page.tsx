@@ -178,6 +178,29 @@ export default function HeatingPage() {
     handleSetMode({}, mode);
   }
 
+  /** Pose (`{ mode, hours }`) ou annule (`null`) l'override temporaire d'un radiateur. */
+  async function handleSetOverride(did: string, override: { mode: string; hours: number } | null) {
+    setLoading(true);
+    try {
+      const res = override
+        ? await fetch("/api/dashboard/heating/override", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ deviceId: did, ...override }),
+          })
+        : await fetch(`/api/dashboard/heating/override?deviceId=${encodeURIComponent(did)}`, { method: "DELETE" });
+      if (!res.ok) {
+        const json = await res.json();
+        throw new Error(json.error ?? "Erreur");
+      }
+      setTimeout(fetchData, 1500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erreur lors du forçage");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleToggleLock(did: string, lock: boolean) {
     setLoading(true);
     try {
@@ -557,6 +580,7 @@ export default function HeatingPage() {
               trends={trends}
               presenceSince={presenceSince}
               onToggleLock={handleToggleLock}
+              onSetOverride={handleSetOverride}
             />
           ))}
         </div>

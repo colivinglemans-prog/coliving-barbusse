@@ -54,6 +54,7 @@ vi.mock("@/lib/access-sync", () => ({
 }));
 
 vi.mock("@/lib/heatzy", () => ({
+  getOverrides: async () => ({}),
   getFullZoneConfig: async () => ({
     zones: [
       {

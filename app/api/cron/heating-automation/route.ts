@@ -5,6 +5,8 @@ import {
   getFullZoneConfig,
   getLockedDevices,
   getLockUntil,
+  getOverrides,
+  clearOverride,
   saveLockedDevices,
   setLockUntil,
   setDeviceMode,
@@ -12,7 +14,8 @@ import {
   getSummerMode,
   readRadiators,
 } from "@/lib/heatzy";
-import { expectedHeatingMode, type HeatingSituation } from "@/lib/heating-schedule";
+import { expectedHeatingMode, resetTarget, type HeatingSituation } from "@/lib/heating-schedule";
+import { activeOverrides, overrideEndLabel, overridesToRelease } from "@/lib/heating-overrides";
 import { getActiveBookings } from "@/lib/bookings";
 import { locksToRelease } from "@/lib/heating-locks";
 import { withStayHours } from "@/lib/stay-hours";
@@ -189,6 +192,35 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Overrides temporaires (`lib/heating-overrides.ts`) : les échus sont rendus à
+    // l'automatisation avec le mode attendu du moment (hors-gel si la maison est vide, sinon
+    // la boucle ci-dessous le repose), les autres sont tenus dans la boucle.
+    const allOverrides = await getOverrides();
+    const overrides = activeOverrides(allOverrides, now);
+    const expiredOverrides = overridesToRelease(allOverrides, now);
+    if (expiredOverrides.length > 0) {
+      for (const did of expiredOverrides) {
+        await clearOverride(did).catch((e) => console.error("[heating-automation] override non effacé:", did, e));
+        const zone = config.zones.find((z) => z.devices.some((d) => d.did === did));
+        const device = zone?.devices.find((d) => d.did === did);
+        if (!zone || !device || lockedDevices.has(did)) continue;
+        try {
+          const target = resetTarget(allBookings, today, currentHour, zone, device, minute);
+          await setDeviceMode(did, target.mode);
+          actions.push(`${device.name}: override terminé, ${target.mode}`);
+        } catch (e) {
+          actions.push(`${device.name}: override terminé, mode non repris (${e instanceof Error ? e.message : "erreur"})`);
+        }
+      }
+      const names = expiredOverrides.map((did) => radiatorName(config, did));
+      const plural = names.length > 1;
+      await sendHeatingAlert(
+        `Override terminé : ${names.length} radiateur${plural ? "s" : ""}`,
+        `${names.join(", ")} rendu${plural ? "s" : ""} à l'automatisation.`,
+        2,
+      ).catch((e) => console.error("[heating-automation] notification de fin d'override:", e));
+    }
+
     let readings: RadiatorReading[] | null = null;
     try {
       readings = await readRadiators(config);
@@ -333,6 +365,24 @@ export async function GET(request: NextRequest) {
 
         if (lockedDevices.has(did)) {
           actions.push(`${device.name}: ignoré (verrouillé)`);
+          continue;
+        }
+        // Override en cours : son mode, réappliqué à chaque passage (un bouton du Heatzy ne le
+        // défait pas), même maison vide ; ni consignes ramenées ni délestage.
+        const override = overrides[did];
+        if (override) {
+          try {
+            await setDeviceMode(did, override.mode);
+            actions.push(`${device.name}: ${override.mode} (override jusqu'à ${overrideEndLabel(override.until, now)})`);
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : "Unknown error";
+            failures.push(`${device.name}: ${msg}`);
+            if (readingByDid.get(did)?.online !== false && device.alerts !== false) {
+              failedDevices.push(device.name);
+              alertFailures.push(`${device.name}: ${msg}`);
+            }
+          }
+          await sleep(100);
           continue;
         }
         // Aucune réservation autour : rien d'imposé.

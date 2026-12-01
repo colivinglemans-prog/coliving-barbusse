@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getLockUntil, getSummerMode } from "@/lib/heatzy";
+import { getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getLockUntil, getOverrides, getSummerMode } from "@/lib/heatzy";
+import { activeOverrides } from "@/lib/heating-overrides";
 import { expectedHeatingMode, getHeatingRules, heatingSituation, todayAgreedHours } from "@/lib/heating-schedule";
 import { withStayHours } from "@/lib/stay-hours";
 import { getBookingsWithArchive } from "@/lib/bookings";
@@ -60,11 +61,13 @@ export async function GET(request: NextRequest) {
       .filter((b) => b.arrival > today)
       .sort((a, b) => a.arrival.localeCompare(b.arrival))[0]?.arrival;
     const rules = getHeatingRules(situation, currentHour, nextCheckIn, todayAgreedHours(activeBookings, today));
-    const [lockedDevices, lockUntil, summerMode] = await Promise.all([
+    const [lockedDevices, lockUntil, summerMode, allOverrides] = await Promise.all([
       getLockedDevices(),
       getLockUntil(),
       getSummerMode(),
+      getOverrides(),
     ]);
+    const overrides = activeOverrides(allOverrides, new Date());
 
     // Fetch detailed status for each configured device in parallel
     const statusPromises = allDeviceConfigs.map(async (deviceConfig) => {
@@ -79,6 +82,7 @@ export async function GET(request: NextRequest) {
         const mode = derogMode === 3 ? "presence" : baseMode;
         const isHeating = (status.Heating_state as number) === 1;
         const isLocked = lockedDevices.has(deviceConfig.did);
+        const override = overrides[deviceConfig.did];
         // Presence detection: only available when derog_mode=3
         const presenceDetected = derogMode === 3 ? baseMode.startsWith("cft") : undefined;
         const pilotLocked = (status.lock_switch as number) === 1;
@@ -101,7 +105,9 @@ export async function GET(request: NextRequest) {
         // « Chauffe sans réservation » affiché sur tous les radiateurs en préchauffage confort).
         const expectedMode = isLocked
           ? "fro"
-          : (expectedHeatingMode(activeBookings, today, currentHour, deviceConfig.zone, minute).mode ??
+          : override
+            ? override.mode
+            : (expectedHeatingMode(activeBookings, today, currentHour, deviceConfig.zone, minute).mode ??
             deviceConfig.defaultMode);
         const shouldHeat = expectedMode !== "fro" && expectedMode !== "stop";
 
@@ -113,7 +119,8 @@ export async function GET(request: NextRequest) {
         }
 
         // Skip heating alerts for locked devices (intentionally in hors-gel) or summer mode (everything stopped)
-        if (isOnline && !isLocked && !summerMode) {
+        // Ni pour un override (mode choisi à la main, chauffe hors séjour voulue).
+        if (isOnline && !isLocked && !override && !summerMode) {
           if (!shouldHeat) {
             // Hors-gel ou arrêt attendu : ne devrait PAS chauffer (sauf si temp < 7°C hors-gel)
             if (isHeating && curTemp !== undefined && curTemp > 10) {
@@ -145,6 +152,7 @@ export async function GET(request: NextRequest) {
           isLocked,
           // Date de fin du verrou ; rien en mode été (automatisation suspendue, rien ne le lèvera).
           lockedUntil: isLocked && !summerMode ? lockUntil[deviceConfig.did] : undefined,
+          override: override ? { mode: override.mode, until: override.until } : undefined,
           pilotLocked,
           presenceDetected,
           temperature: curTemp,

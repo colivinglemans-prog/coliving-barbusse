@@ -17,6 +17,7 @@ export interface HeatingReading {
   name: string;
   zone: Pick<HeatzyZone, "nightMode">;
   online: boolean;
+  /** Verrouillé en hors-gel, ou sous override temporaire (mode tenu à la main) : non contrôlé. */
   locked: boolean;
   unpaired: boolean;
   /** `null` : statut non demandé à ce passage, ou lecture ratée (`statusFailed`). */

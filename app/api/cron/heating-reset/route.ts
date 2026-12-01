@@ -1,8 +1,10 @@
+import { activeOverrides } from "@/lib/heating-overrides";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCronAuth } from "@sejour/socle/lib/cron-auth";
 import {
   getFullZoneConfig,
   getLockedDevices,
+  getOverrides,
   setDeviceMode,
   setDeviceTemperatures,
   getDeviceStatus,
@@ -49,11 +51,15 @@ export async function GET(request: NextRequest) {
     const currentHour = paris.getHours();
     const minute = paris.getMinutes();
 
-    const [activeBookings, lockedDevices, shedState] = await Promise.all([
+    const [activeBookings, lockedDevices, shedState, allOverrides] = await Promise.all([
       withStayHours(getActiveBookings()),
       getLockedDevices(),
       readShedState(),
+      getOverrides(),
     ]);
+    // Overrides en cours (`lib/heating-overrides.ts`) : ignorés comme les verrouillés. Un
+    // override échu est levé par `heating-automation`, pas ici : le reset reprend le radiateur.
+    const overrides = activeOverrides(allOverrides, new Date());
     // Zones délestées par `heating-automation` ce quart d'heure : le reset ne les rallume pas.
     const shedZones = new Set(activeShedZones(shedState, new Date()));
 
@@ -70,6 +76,10 @@ export async function GET(request: NextRequest) {
       for (const device of zone.devices) {
         if (lockedDevices.has(device.did)) {
           actions.push(`${device.name}: ignoré (verrouillé)`);
+          continue;
+        }
+        if (overrides[device.did]) {
+          actions.push(`${device.name}: ignoré (override)`);
           continue;
         }
 
@@ -124,7 +134,8 @@ export async function GET(request: NextRequest) {
     // Tous les radiateurs pilotés ont refusé : le passage n'a rien fait. Il répondait pourtant
     // « succès » et remettait l'erreur suivie à zéro (2026-11-16). Partiel : `heating-health`
     // et l'automation signalent les radiateurs en cause.
-    const attempted = actions.filter((a) => !a.endsWith("(verrouillé)")).length + failures.length;
+    const attempted =
+      actions.filter((a) => !a.endsWith("(verrouillé)") && !a.endsWith("(override)")).length + failures.length;
     if (attempted > 0 && failures.length === attempted) {
       // Coupure de courant soupçonnée ou signalée (`lib/power-cut.ts`, comme `heating-health`) : les
       // radiateurs refusent par force et l'alerte de coupure les nomme déjà. Pas de 502 (cron-job.org

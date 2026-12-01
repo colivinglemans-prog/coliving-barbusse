@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import type { HeatzyDevice } from "@/lib/types";
+import { OVERRIDE_HOURS, OVERRIDE_MODES, overrideEndLabel } from "@/lib/heating-overrides";
 
 const MODE_LABELS: Record<string, string> = {
   cft: "Confort",
@@ -54,6 +56,8 @@ interface HeatingDeviceCardProps {
   device: HeatzyDevice;
   onSetMode: (did: string, mode: string) => void;
   onToggleLock?: (did: string, lock: boolean) => void;
+  /** Pose (`{ mode, hours }`) ou annule (`null`) l'override temporaire. */
+  onSetOverride?: (did: string, override: { mode: string; hours: number } | null) => void;
   loading?: boolean;
   role?: "admin" | "viewer";
   trend?: TempTrend;
@@ -64,6 +68,7 @@ export default function HeatingDeviceCard({
   device,
   onSetMode,
   onToggleLock,
+  onSetOverride,
   loading,
   role = "admin",
   trend,
@@ -73,6 +78,8 @@ export default function HeatingDeviceCard({
   const modeColor = MODE_COLORS[device.mode] ?? "bg-gray-100 text-gray-600";
   const errors = device.alerts.filter((a) => a.level === "error");
   const warnings = device.alerts.filter((a) => a.level === "warning");
+  const [overrideMode, setOverrideMode] = useState<string>("cft");
+  const [overrideHours, setOverrideHours] = useState<number>(2);
 
   return (
     <div className={`rounded-xl border bg-white p-4 shadow-sm ${
@@ -110,6 +117,25 @@ export default function HeatingDeviceCard({
               className="text-xs text-purple-600 underline hover:text-purple-800 disabled:opacity-40"
             >
               {loading ? <Spinner /> : "Déverrouiller"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Override badge */}
+      {device.override && (
+        <div className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800 flex items-center justify-between gap-2">
+          <span>
+            Forcé en {MODE_LABELS[device.override.mode] ?? device.override.mode} jusqu&apos;à{" "}
+            {overrideEndLabel(device.override.until, new Date())}
+          </span>
+          {role === "admin" && onSetOverride && (
+            <button
+              onClick={() => onSetOverride(device.did, null)}
+              disabled={loading}
+              className="text-xs text-amber-700 underline hover:text-amber-900 disabled:opacity-40"
+            >
+              {loading ? <Spinner /> : "Annuler"}
             </button>
           )}
         </div>
@@ -193,8 +219,8 @@ export default function HeatingDeviceCard({
         </div>
       )}
 
-      {/* Mode buttons (admin only, not if locked) */}
-      {role === "admin" && !device.isLocked && (
+      {/* Mode buttons (admin only, not if locked or overridden) */}
+      {role === "admin" && !device.isLocked && !device.override && (
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
           {MODE_BUTTONS.map((btn) => (
             <button
@@ -206,6 +232,45 @@ export default function HeatingDeviceCard({
               {loading ? <Spinner /> : btn.label}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Override (admin only, not locked, none running) : mode + durée, tenus par les crons */}
+      {role === "admin" && !device.isLocked && !device.override && onSetOverride && (
+        <div className="mt-2 flex items-center gap-1.5">
+          <select
+            value={overrideMode}
+            onChange={(e) => setOverrideMode(e.target.value)}
+            disabled={loading}
+            aria-label="Mode forcé"
+            className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-1.5 py-1.5 text-xs text-gray-700"
+          >
+            {OVERRIDE_MODES.map((m) => (
+              <option key={m} value={m}>
+                {MODE_LABELS[m] ?? m}
+              </option>
+            ))}
+          </select>
+          <select
+            value={overrideHours}
+            onChange={(e) => setOverrideHours(Number(e.target.value))}
+            disabled={loading}
+            aria-label="Durée"
+            className="w-16 rounded-lg border border-amber-300 bg-white px-1.5 py-1.5 text-xs text-gray-700"
+          >
+            {OVERRIDE_HOURS.map((h) => (
+              <option key={h} value={h}>
+                {h} h
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => onSetOverride(device.did, { mode: overrideMode, hours: overrideHours })}
+            disabled={loading}
+            className="rounded-lg border border-amber-400 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50 transition-colors disabled:opacity-40"
+          >
+            {loading ? <Spinner /> : "Forcer"}
+          </button>
         </div>
       )}
 

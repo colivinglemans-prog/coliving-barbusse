@@ -9,7 +9,8 @@ import type { ReadinessAlert } from "@sejour/socle/lib/arrival-readiness/format"
 import type { ProbeKind, ReadinessBooking, ReadinessProbe } from "@sejour/socle/lib/arrival-readiness/types";
 import { getBookings, PROPERTY_ID } from "@/lib/beds24";
 import { ACCESS_POLICY, nukiConfig } from "@/lib/access-sync";
-import { getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getSummerMode } from "@/lib/heatzy";
+import { getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getOverrides, getSummerMode } from "@/lib/heatzy";
+import { activeOverrides } from "@/lib/heating-overrides";
 import { getWaterHeaterStatus } from "@/lib/cozytouch";
 import { getJson, redisKey, setJson } from "@/lib/redis";
 import { beat } from "@/lib/heartbeat";
@@ -77,12 +78,15 @@ async function loadBookings(day: string, table: StayHoursTable): Promise<Readine
 }
 
 async function readHeating(withStatus: boolean): Promise<HeatingSnapshot> {
-  const [config, locked, summer, raw] = await Promise.all([
+  const [config, locked, summer, raw, allOverrides] = await Promise.all([
     getFullZoneConfig(),
     getLockedDevices(),
     getSummerMode(),
     getDevices(),
+    getOverrides(),
   ]);
+  // Un radiateur sous override tient un mode choisi à la main : écarté comme un verrouillé.
+  const overrides = activeOverrides(allOverrides, new Date());
   if (summer) return { summer: true, devices: [] };
   const online = new Map(raw.map((d) => [d.did, d.is_online]));
   const excluded = new Set(config.excludedDevices ?? []);
@@ -96,7 +100,7 @@ async function readHeating(withStatus: boolean): Promise<HeatingSnapshot> {
             name: d.name,
             zone,
             online: online.get(d.did) ?? false,
-            locked: locked.has(d.did),
+            locked: locked.has(d.did) || overrides[d.did] !== undefined,
             // Un radiateur tenu hors des alertes est ignoré comme un module non appairé.
             unpaired: d.unpaired === true || d.alerts === false,
             status: null,
