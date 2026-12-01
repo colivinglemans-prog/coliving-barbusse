@@ -8,7 +8,6 @@ import {
   homePath,
   pricesPath,
   hreflangMap,
-  roomsPath,
   seminarsPath,
 } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site";
@@ -32,7 +31,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: number;
   }[] = [
     { pathFor: homePath, changeFrequency: "weekly", priority: 1 },
-    { pathFor: roomsPath, changeFrequency: "monthly", priority: 0.8 },
     { pathFor: seminarsPath, changeFrequency: "monthly", priority: 0.85 },
     { pathFor: blogPath, changeFrequency: "weekly", priority: 0.7 },
     { pathFor: conditionsPath, changeFrequency: "monthly", priority: 0.4 },

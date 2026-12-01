@@ -105,7 +105,9 @@ const site = {
 
   robots: { mustDisallow: ["/dashboard/", "/api/dashboard/"] },
 
-  sitemap: { excludedPaths: ["guide-arrivee", ...SUPERSEDED] },
+  // `chambres` : hors sitemap depuis le 2026-12-01, canonique vers l'accueil de la langue (pas de
+  // noindex : la page reste servie et indexable par son canonique), d'où `excludedPathsNoCheck`.
+  sitemap: { excludedPaths: ["guide-arrivee", ...SUPERSEDED], excludedPathsNoCheck: ["chambres"] },
 
   /** Les redirections du proxy (`proxy.ts`), une par forme. */
   legacyRedirects: [
