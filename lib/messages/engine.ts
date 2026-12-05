@@ -75,10 +75,10 @@ const RECENT_DAYS = 3;
 /** Plafond d'envois par passage : au-delà, rien ne part. */
 export const CAP = 5;
 /**
- * Lien d'avis Google de la fiche, repris de l'auto-action Beds24 « avis » (2026-11-08). Distinct
+ * Lien d'avis Google de la fiche (« Partager le lien d'avis » du Business Profile, 2026-12-05) : ouvre directement le formulaire. Distinct
  * de `PROPERTY_INFO.googleMaps`, qui ouvre la carte et non le formulaire d'avis.
  */
-const GOOGLE_REVIEW_URL = "https://maps.app.goo.gl/XPUZj2tEX9YBgrU16";
+const GOOGLE_REVIEW_URL = "https://g.page/r/CQMCxFctBhJ7EBI/review";
 
 const IDS = TEMPLATES.map((t) => t.id);
 
