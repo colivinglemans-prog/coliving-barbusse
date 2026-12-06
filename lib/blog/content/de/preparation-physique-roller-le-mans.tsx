@@ -106,6 +106,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        Die 9 Zimmer und der Fitnessraum werden zusammen gebucht: <Link href="/de#disponibilite">Belegungskalender des Hauses</Link>.
+      </p>
       <ExerciseGuide locale="de" ids={["back-squat", "front-squat", "lateral-lunge", "step-up", "romanian-deadlift", "copenhagen-plank", "box-jump"]} />
     </>
   );

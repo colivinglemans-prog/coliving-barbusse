@@ -104,6 +104,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        Das Haus wird nur komplett vermietet, Fitnessraum inklusive: <Link href="/de#disponibilite">freie Termine ansehen</Link>.
+      </p>
       <ExerciseGuide locale="de" ids={["neck-isometrics", "farmer-walk", "pull-up", "seated-cable-row", "single-arm-cable-row", "pallof-press", "side-plank", "rowing"]} />
     </>
   );

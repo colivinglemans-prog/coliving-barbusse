@@ -150,6 +150,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        Per alloggiare una squadra accanto alla palestra, vedete <Link href="/it">la casa con 9 camere a Le Mans</Link>.
+      </p>
       <ExerciseGuide locale="it" ids={["neck-isometrics", "pallof-press", "seated-cable-row", "farmer-walk", "goblet-squat", "romanian-deadlift", "band-external-rotation", "face-pull", "rowing"]} />
     </>
   );

@@ -200,6 +200,9 @@ export default function Article() {
         <Link href="/it/blog/preparation-physique-handball-le-mans">pallamano</Link> ed{" "}
         <Link href="/it/blog/preparation-physique-equitation-le-mans">equitazione</Link>.
       </p>
+      <p>
+        Le 9 camere e la palestra si prenotano insieme: <Link href="/it#disponibilite">il calendario della casa</Link>.
+      </p>
       <ExerciseGuide locale="it" ids={["back-squat", "front-squat", "goblet-squat", "bench-press", "incline-bench-press", "overhead-press", "romanian-deadlift", "deadlift", "pull-up", "dips", "push-up", "seated-cable-row", "single-arm-cable-row", "lat-pulldown", "triceps-pushdown", "cable-curl", "walking-lunge", "step-up", "calf-raise", "medicine-ball-thruster", "box-jump", "jump-rope", "rowing", "plank"]} />
     </>
   );

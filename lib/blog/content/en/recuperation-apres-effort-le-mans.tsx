@@ -127,6 +127,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        To house a team right next to the gym, see <Link href="/en">the 9-bedroom house in Le Mans</Link>.
+      </p>
       <ExerciseGuide locale="en" ids={["rowing", "band-external-rotation"]} />
     </>
   );

@@ -102,6 +102,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        Les 9 chambres et la salle de sport se réservent ensemble : <Link href="/fr#disponibilite">consultez le calendrier de la maison</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["back-squat", "front-squat", "lateral-lunge", "step-up", "romanian-deadlift", "copenhagen-plank", "box-jump"]} />
     </>
   );

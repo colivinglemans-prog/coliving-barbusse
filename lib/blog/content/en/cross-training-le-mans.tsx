@@ -133,6 +133,9 @@ export default function Article() {
           TGV station a 15-minute walk away, about 55 minutes from Paris.
         </li>
       </ul>
+      <p>
+        The house is only rented in full, gym included: <Link href="/en#disponibilite">check its availability</Link>.
+      </p>
       <ExerciseGuide locale="en" ids={["thruster", "pull-up", "rowing", "medicine-ball-thruster", "box-jump", "power-clean", "back-squat", "dips", "jump-rope", "deadlift"]} />
     </>
   );

@@ -130,6 +130,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        <Link href="/de">Das Haus</Link> wird komplett vermietet, für bis zu 20 Personen, und der Fitnessraum bleibt Ihrer Gruppe vorbehalten.
+      </p>
       <ExerciseGuide locale="de" ids={["rowing", "goblet-squat", "seated-cable-row", "plank"]} />
     </>
   );

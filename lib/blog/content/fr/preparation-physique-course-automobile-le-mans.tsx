@@ -151,6 +151,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        Pour loger une équipe à côté de la salle, voir <Link href="/fr">la maison de 9 chambres au Mans</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["neck-isometrics", "pallof-press", "seated-cable-row", "farmer-walk", "goblet-squat", "romanian-deadlift", "band-external-rotation", "face-pull", "rowing"]} />
     </>
   );

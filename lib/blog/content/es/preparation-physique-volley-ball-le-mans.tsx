@@ -118,6 +118,9 @@ export default function Article() {
         <Link href="/es/blog/equipe-sportive-le-mans">nuestro artículo para equipos deportivos</Link>
         .
       </p>
+      <p>
+        <Link href="/es">La casa</Link> se alquila entera, para hasta 20 personas, y el gimnasio queda reservado para su grupo.
+      </p>
       <ExerciseGuide locale="es" ids={["box-jump", "back-squat", "hip-thrust", "walking-lunge", "calf-raise", "band-external-rotation", "face-pull", "lat-pulldown", "push-up", "medicine-ball-thruster"]} />
     </>
   );

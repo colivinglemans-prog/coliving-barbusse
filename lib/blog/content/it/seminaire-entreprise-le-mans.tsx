@@ -9,7 +9,7 @@ export default function Article() {
         destinazione ideale: accessibile in TGV da Parigi (55 min), vicina al
         mitico Circuit Bugatti per attività di team building all'adrenalina,
         e con alloggi che permettono ai vostri collaboratori di vivere
-        l'esperienza insieme. Ecco perché il nostro coliving è una scelta
+        l'esperienza insieme. Ecco perché <Link href="/it/seminaires">il nostro coliving</Link> è una scelta
         strategica per il vostro prossimo seminario.
       </p>
 

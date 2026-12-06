@@ -8,7 +8,7 @@ export default function Article() {
         productivity and team bonding. Le Mans is an ideal destination: one hour by
         TGV from Paris (55 min), close to the legendary Bugatti Circuit for
         adrenaline-fuelled team building, and offering accommodation where your team
-        can live the experience together. Here's why our coliving is a strategic
+        can live the experience together. Here's why <Link href="/en/seminaires">our coliving</Link> is a strategic
         choice for your next seminar.
       </p>
 

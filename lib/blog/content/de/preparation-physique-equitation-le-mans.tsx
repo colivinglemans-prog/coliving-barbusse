@@ -109,6 +109,9 @@ export default function Article() {
           willkommen; im Fitnessraum trainieren Minderjährige mit einem Erwachsenen.
         </li>
       </ul>
+      <p>
+        Die 9 Zimmer und der Fitnessraum werden zusammen gebucht: <Link href="/de#disponibilite">Belegungskalender des Hauses</Link>.
+      </p>
       <ExerciseGuide locale="de" ids={["goblet-squat", "copenhagen-plank", "hip-thrust", "pallof-press", "seated-cable-row", "dead-bug", "walking-lunge"]} />
     </>
   );

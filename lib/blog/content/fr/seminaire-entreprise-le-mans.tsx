@@ -8,8 +8,8 @@ export default function Article() {
         productivité et cohésion d'équipe. Le Mans est une destination idéale :
         accessible en TGV depuis Paris (55 min), proche du mythique Circuit Bugatti pour
         des activités team-building adrénaline, et offrant des hébergements permettant
-        à vos collaborateurs de vivre l'expérience ensemble. Voici pourquoi notre
-        coliving est un choix stratégique pour votre prochain séminaire.
+        à vos collaborateurs de vivre l'expérience ensemble. Voici pourquoi <Link href="/fr/seminaires">notre
+        coliving</Link> est un choix stratégique pour votre prochain séminaire.
       </p>
 
       <h2>Pourquoi Le Mans pour un séminaire ?</h2>

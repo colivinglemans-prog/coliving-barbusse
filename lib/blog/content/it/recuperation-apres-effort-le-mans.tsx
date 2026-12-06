@@ -127,6 +127,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        Per alloggiare una squadra accanto alla palestra, vedete <Link href="/it">la casa con 9 camere a Le Mans</Link>.
+      </p>
       <ExerciseGuide locale="it" ids={["rowing", "band-external-rotation"]} />
     </>
   );

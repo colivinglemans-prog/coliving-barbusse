@@ -117,6 +117,9 @@ export default function Article() {
         <Link href="/it/blog/equipe-sportive-le-mans">nostro articolo per le squadre sportive</Link>
         .
       </p>
+      <p>
+        Per alloggiare una squadra accanto alla palestra, vedete <Link href="/it">la casa con 9 camere a Le Mans</Link>.
+      </p>
       <ExerciseGuide locale="it" ids={["box-jump", "back-squat", "romanian-deadlift", "walking-lunge", "bench-press", "pull-up", "medicine-ball-thruster", "band-external-rotation", "face-pull", "copenhagen-plank", "side-plank"]} />
     </>
   );

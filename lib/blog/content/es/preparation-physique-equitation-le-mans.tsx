@@ -106,6 +106,9 @@ export default function Article() {
           responsables; en el gimnasio, los menores entrenan con un adulto.
         </li>
       </ul>
+      <p>
+        Las 9 habitaciones y el gimnasio se reservan juntos: <Link href="/es#disponibilite">el calendario de la casa</Link>.
+      </p>
       <ExerciseGuide locale="es" ids={["goblet-squat", "copenhagen-plank", "hip-thrust", "pallof-press", "seated-cable-row", "dead-bug", "walking-lunge"]} />
     </>
   );

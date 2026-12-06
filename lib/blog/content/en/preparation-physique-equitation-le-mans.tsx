@@ -104,6 +104,9 @@ export default function Article() {
           the gym, minors train with an adult.
         </li>
       </ul>
+      <p>
+        The 9 bedrooms and the gym are booked together: see <Link href="/en#disponibilite">the house calendar</Link>.
+      </p>
       <ExerciseGuide locale="en" ids={["goblet-squat", "copenhagen-plank", "hip-thrust", "pallof-press", "seated-cable-row", "dead-bug", "walking-lunge"]} />
     </>
   );

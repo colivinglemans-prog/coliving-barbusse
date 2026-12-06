@@ -118,6 +118,9 @@ export default function Article() {
         <Link href="/fr/blog/equipe-sportive-le-mans">notre article pour les équipes sportives</Link>
         .
       </p>
+      <p>
+        Pour loger une équipe à côté de la salle, voir <Link href="/fr">la maison de 9 chambres au Mans</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["box-jump", "back-squat", "romanian-deadlift", "walking-lunge", "bench-press", "pull-up", "medicine-ball-thruster", "band-external-rotation", "face-pull", "copenhagen-plank", "side-plank"]} />
     </>
   );

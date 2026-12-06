@@ -116,6 +116,9 @@ export default function Article() {
         <Link href="/fr/blog/equipe-sportive-le-mans">notre article pour les équipes sportives</Link>
         .
       </p>
+      <p>
+        <Link href="/fr">La maison</Link> se loue entière, jusqu'à 20 personnes, et la salle reste réservée à votre groupe.
+      </p>
       <ExerciseGuide locale="fr" ids={["back-squat", "goblet-squat", "romanian-deadlift", "step-up", "walking-lunge", "calf-raise", "side-plank", "dead-bug"]} />
     </>
   );

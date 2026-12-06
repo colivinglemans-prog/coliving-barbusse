@@ -9,8 +9,8 @@ export default function Article() {
         ideal: accesible en TGV desde París (55 min), cerca del mítico
         Circuito Bugatti para actividades de team-building con adrenalina, y
         con alojamientos que permiten a sus colaboradores vivir la
-        experiencia juntos. Estas son las razones por las que nuestro
-        coliving es una elección estratégica para su próximo seminario.
+        experiencia juntos. Estas son las razones por las que <Link href="/es/seminaires">nuestro
+        coliving</Link> es una elección estratégica para su próximo seminario.
       </p>
 
       <h2>¿Por qué Le Mans para un seminario?</h2>

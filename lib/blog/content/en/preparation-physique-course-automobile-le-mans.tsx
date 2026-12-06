@@ -153,6 +153,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        To house a team right next to the gym, see <Link href="/en">the 9-bedroom house in Le Mans</Link>.
+      </p>
       <ExerciseGuide locale="en" ids={["neck-isometrics", "pallof-press", "seated-cable-row", "farmer-walk", "goblet-squat", "romanian-deadlift", "band-external-rotation", "face-pull", "rowing"]} />
     </>
   );

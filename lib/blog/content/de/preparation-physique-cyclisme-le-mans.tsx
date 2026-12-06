@@ -115,6 +115,9 @@ export default function Article() {
         <Link href="/de/blog/equipe-sportive-le-mans">unseren Artikel für Sportmannschaften</Link>
         .
       </p>
+      <p>
+        Das Haus wird nur komplett vermietet, Fitnessraum inklusive: <Link href="/de#disponibilite">freie Termine ansehen</Link>.
+      </p>
       <ExerciseGuide locale="de" ids={["back-squat", "romanian-deadlift", "step-up", "hip-thrust", "seated-cable-row", "plank", "side-plank", "dead-bug", "rowing"]} />
     </>
   );

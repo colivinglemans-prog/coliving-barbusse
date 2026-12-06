@@ -9,8 +9,8 @@ export default function Article() {
         idealer Standort: mit dem TGV aus Paris in 55 Min. erreichbar, in der
         Nähe des legendären Circuit Bugatti für adrenalingeladene
         Teambuilding-Aktivitäten und mit Unterkünften, in denen Ihre Mitarbeiter
-        das Erlebnis gemeinsam erleben können. Hier erfahren Sie, warum unser
-        Coliving eine strategische Wahl für Ihr nächstes Seminar ist.
+        das Erlebnis gemeinsam erleben können. Hier erfahren Sie, warum <Link href="/de/seminaires">unser
+        Coliving</Link> eine strategische Wahl für Ihr nächstes Seminar ist.
       </p>
 
       <h2>Warum Le Mans für ein Seminar?</h2>

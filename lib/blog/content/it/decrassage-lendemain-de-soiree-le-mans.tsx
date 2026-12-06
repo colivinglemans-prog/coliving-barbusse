@@ -126,6 +126,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        <Link href="/it">La casa</Link> si affitta intera, fino a 20 persone, e la palestra resta riservata al vostro gruppo.
+      </p>
       <ExerciseGuide locale="it" ids={["rowing", "goblet-squat", "seated-cable-row", "plank"]} />
     </>
   );

@@ -134,6 +134,9 @@ export default function Article() {
           TGV-Bahnhof 15 Gehminuten entfernt, etwa 55 Minuten von Paris.
         </li>
       </ul>
+      <p>
+        Das Haus wird nur komplett vermietet, Fitnessraum inklusive: <Link href="/de#disponibilite">freie Termine ansehen</Link>.
+      </p>
       <ExerciseGuide locale="de" ids={["thruster", "pull-up", "rowing", "medicine-ball-thruster", "box-jump", "power-clean", "back-squat", "dips", "jump-rope", "deadlift"]} />
     </>
   );

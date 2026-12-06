@@ -129,6 +129,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        <Link href="/fr">La maison</Link> se loue entière, jusqu&apos;à 20 personnes, et la salle reste réservée à votre groupe.
+      </p>
       <ExerciseGuide locale="fr" ids={["rowing", "goblet-squat", "seated-cable-row", "plank"]} />
     </>
   );

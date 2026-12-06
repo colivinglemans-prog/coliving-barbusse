@@ -125,6 +125,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        <Link href="/en">The house</Link> is rented in full, for up to 20 people, and the gym stays reserved for your group.
+      </p>
       <ExerciseGuide locale="en" ids={["rowing", "goblet-squat", "seated-cable-row", "plank"]} />
     </>
   );

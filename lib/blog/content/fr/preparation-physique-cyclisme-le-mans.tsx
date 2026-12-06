@@ -115,6 +115,9 @@ export default function Article() {
         <Link href="/fr/blog/equipe-sportive-le-mans">notre article pour les équipes sportives</Link>
         .
       </p>
+      <p>
+        La maison se loue entière, salle de sport comprise : <Link href="/fr#disponibilite">voir ses disponibilités</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["back-squat", "romanian-deadlift", "step-up", "hip-thrust", "seated-cable-row", "plank", "side-plank", "dead-bug", "rowing"]} />
     </>
   );

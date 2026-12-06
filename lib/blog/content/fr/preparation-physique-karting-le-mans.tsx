@@ -105,6 +105,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        La maison se loue entière, salle de sport comprise : <Link href="/fr#disponibilite">voir ses disponibilités</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["neck-isometrics", "farmer-walk", "pull-up", "seated-cable-row", "single-arm-cable-row", "pallof-press", "side-plank", "rowing"]} />
     </>
   );

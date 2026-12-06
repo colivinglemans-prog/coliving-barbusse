@@ -105,6 +105,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        La casa si affitta intera, palestra compresa: <Link href="/it#disponibilite">vedete le disponibilità</Link>.
+      </p>
       <ExerciseGuide locale="it" ids={["neck-isometrics", "farmer-walk", "pull-up", "seated-cable-row", "single-arm-cable-row", "pallof-press", "side-plank", "rowing"]} />
     </>
   );

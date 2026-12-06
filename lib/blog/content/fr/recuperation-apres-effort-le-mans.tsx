@@ -130,6 +130,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        Pour loger une équipe à côté de la salle, voir <Link href="/fr">la maison de 9 chambres au Mans</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["rowing", "band-external-rotation"]} />
     </>
   );

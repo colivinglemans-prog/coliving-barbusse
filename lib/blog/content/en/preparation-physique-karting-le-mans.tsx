@@ -105,6 +105,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        The house is only rented in full, gym included: <Link href="/en#disponibilite">check its availability</Link>.
+      </p>
       <ExerciseGuide locale="en" ids={["neck-isometrics", "farmer-walk", "pull-up", "seated-cable-row", "single-arm-cable-row", "pallof-press", "side-plank", "rowing"]} />
     </>
   );

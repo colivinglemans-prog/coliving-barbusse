@@ -133,6 +133,9 @@ export default function Article() {
           Gare TGV à 15 minutes à pied, à environ 55 minutes de Paris.
         </li>
       </ul>
+      <p>
+        La maison se loue entière, salle de sport comprise : <Link href="/fr#disponibilite">voir ses disponibilités</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["thruster", "pull-up", "rowing", "medicine-ball-thruster", "box-jump", "power-clean", "back-squat", "dips", "jump-rope", "deadlift"]} />
     </>
   );

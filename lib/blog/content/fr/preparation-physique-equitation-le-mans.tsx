@@ -107,6 +107,9 @@ export default function Article() {
           encadrants ; en salle, les mineurs s'entraînent avec un adulte.
         </li>
       </ul>
+      <p>
+        Les 9 chambres et la salle de sport se réservent ensemble : <Link href="/fr#disponibilite">consultez le calendrier de la maison</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["goblet-squat", "copenhagen-plank", "hip-thrust", "pallof-press", "seated-cable-row", "dead-bug", "walking-lunge"]} />
     </>
   );

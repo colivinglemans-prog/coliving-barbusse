@@ -115,6 +115,9 @@ export default function Article() {
         <Link href="/en/blog/equipe-sportive-le-mans">our article for sports teams</Link>
         .
       </p>
+      <p>
+        <Link href="/en">The house</Link> is rented in full, for up to 20 people, and the gym stays reserved for your group.
+      </p>
       <ExerciseGuide locale="en" ids={["back-squat", "goblet-squat", "romanian-deadlift", "step-up", "walking-lunge", "calf-raise", "side-plank", "dead-bug"]} />
     </>
   );

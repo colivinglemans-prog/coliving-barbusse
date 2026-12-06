@@ -134,6 +134,9 @@ export default function Article() {
           Estación de TGV a 15 minutos a pie, a unos 55 minutos de París.
         </li>
       </ul>
+      <p>
+        La casa se alquila entera, gimnasio incluido: <Link href="/es#disponibilite">vea la disponibilidad</Link>.
+      </p>
       <ExerciseGuide locale="es" ids={["thruster", "pull-up", "rowing", "medicine-ball-thruster", "box-jump", "power-clean", "back-squat", "dips", "jump-rope", "deadlift"]} />
     </>
   );

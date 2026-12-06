@@ -101,6 +101,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        The 9 bedrooms and the gym are booked together: see <Link href="/en#disponibilite">the house calendar</Link>.
+      </p>
       <ExerciseGuide locale="en" ids={["back-squat", "front-squat", "lateral-lunge", "step-up", "romanian-deadlift", "copenhagen-plank", "box-jump"]} />
     </>
   );

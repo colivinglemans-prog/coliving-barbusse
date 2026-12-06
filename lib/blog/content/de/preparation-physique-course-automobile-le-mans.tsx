@@ -151,6 +151,9 @@ export default function Article() {
         </Link>
         .
       </p>
+      <p>
+        Um ein Team direkt neben dem Fitnessraum unterzubringen, siehe <Link href="/de">das Haus mit 9 Zimmern in Le Mans</Link>.
+      </p>
       <ExerciseGuide locale="de" ids={["neck-isometrics", "pallof-press", "seated-cable-row", "farmer-walk", "goblet-squat", "romanian-deadlift", "band-external-rotation", "face-pull", "rowing"]} />
     </>
   );

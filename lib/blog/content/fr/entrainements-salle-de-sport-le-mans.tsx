@@ -197,6 +197,9 @@ export default function Article() {
         <Link href="/fr/blog/preparation-physique-handball-le-mans">handball</Link> et{" "}
         <Link href="/fr/blog/preparation-physique-equitation-le-mans">équitation</Link>.
       </p>
+      <p>
+        Les 9 chambres et la salle de sport se réservent ensemble : <Link href="/fr#disponibilite">consultez le calendrier de la maison</Link>.
+      </p>
       <ExerciseGuide locale="fr" ids={["back-squat", "front-squat", "goblet-squat", "bench-press", "incline-bench-press", "overhead-press", "romanian-deadlift", "deadlift", "pull-up", "dips", "push-up", "seated-cable-row", "single-arm-cable-row", "lat-pulldown", "triceps-pushdown", "cable-curl", "walking-lunge", "step-up", "calf-raise", "medicine-ball-thruster", "box-jump", "jump-rope", "rowing", "plank"]} />
     </>
   );

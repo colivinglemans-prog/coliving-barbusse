@@ -129,6 +129,9 @@ export default function Article() {
           .
         </li>
       </ul>
+      <p>
+        Um ein Team direkt neben dem Fitnessraum unterzubringen, siehe <Link href="/de">das Haus mit 9 Zimmern in Le Mans</Link>.
+      </p>
       <ExerciseGuide locale="de" ids={["rowing", "band-external-rotation"]} />
     </>
   );

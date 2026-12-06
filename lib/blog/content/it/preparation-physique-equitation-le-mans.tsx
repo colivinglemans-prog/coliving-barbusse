@@ -105,6 +105,9 @@ export default function Article() {
           accompagnatori; in palestra, i minorenni si allenano con un adulto.
         </li>
       </ul>
+      <p>
+        Le 9 camere e la palestra si prenotano insieme: <Link href="/it#disponibilite">il calendario della casa</Link>.
+      </p>
       <ExerciseGuide locale="it" ids={["goblet-squat", "copenhagen-plank", "hip-thrust", "pallof-press", "seated-cable-row", "dead-bug", "walking-lunge"]} />
     </>
   );
