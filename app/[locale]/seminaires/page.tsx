@@ -387,6 +387,8 @@ export default async function Seminaires({
       "@type": "LodgingBusiness",
       "@id": `${SITE_URL}${seminarsPath(locale)}#lodging`,
       name: "Coliving Barbusse",
+      // Fiche Google Business Profile de l'hôte (même lien que le bloc de l'accueil).
+      hasMap: PROPERTY_INFO.googleMaps.shortlink,
       description: t.desc,
       url: `${SITE_URL}${seminarsPath(locale)}`,
       image: `${SITE_URL}/images/blog/seminaire.jpg`,

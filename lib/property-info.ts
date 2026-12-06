@@ -31,8 +31,12 @@ export const PROPERTY_INFO = {
     whatsapp: "https://wa.me/33620921005",
     email: "contact@coliving-barbusse.fr",
   },
-  /** Coordonnées du 42 rue Henri Barbusse (OpenStreetMap, identiques au lien Waze), lues par le JSON-LD. */
-  geo: { latitude: 47.9881, longitude: 0.1924 },
+  /**
+   * Coordonnées du 42 rue Henri Barbusse, à 5 décimales (≈ 1 m), lues par le JSON-LD : épingle
+   * de la fiche Google « Coliving Barbusse » (`googleMaps.shortlink`), identique au lien Waze,
+   * relevée le 2026-12-06 (4 décimales avant, soit ≈ 10 m).
+   */
+  geo: { latitude: 47.98807, longitude: 0.19239 },
   googleMaps: {
     shortlink: "https://maps.app.goo.gl/k141gZkCRKuv3Sai7",
   },

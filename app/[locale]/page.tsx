@@ -66,15 +66,84 @@ export default async function Home({
     de: "215 m² großes Haus mit 9 Doppelzimmern und eigenen Duschbädern in Le Mans. In der Nähe der Bugatti-Rennstrecke und des TGV-Bahnhofs.",
     es: "Casa de 215 m² con 9 habitaciones dobles y baños privados con ducha en Le Mans. Cerca del Circuito Bugatti y la estación TGV.",
   };
-  const AMENITY: Record<string, { parking: string; gym: string; zen: string }> = {
-    fr: { parking: "Stationnement gratuit dans la rue", gym: "Salle de sport", zen: "Espace zen" },
-    en: { parking: "Free street parking", gym: "Gym", zen: "Zen space" },
-    it: { parking: "Parcheggio gratuito in strada", gym: "Palestra", zen: "Spazio zen" },
-    de: { parking: "Kostenloses Parken auf der Straße", gym: "Fitnessraum", zen: "Zen-Bereich" },
-    es: { parking: "Aparcamiento gratuito en la calle", gym: "Gimnasio", zen: "Espacio zen" },
+  /*
+   * Équipements déclarés : chacun figure dans `public/llms.txt` (source des faits sur la
+   * maison). Les six derniers datent du 2026-12-06 : ce qui distingue la maison pour un
+   * groupe (une salle de douche par chambre, jardin clos, grande tablée, arrivée autonome…).
+   */
+  const AMENITY: Record<
+    string,
+    {
+      parking: string;
+      gym: string;
+      zen: string;
+      shower: string;
+      garden: string;
+      table: string;
+      kitchen: string;
+      laundry: string;
+      selfCheckIn: string;
+    }
+  > = {
+    fr: {
+      parking: "Stationnement gratuit dans la rue",
+      gym: "Salle de sport",
+      zen: "Espace zen",
+      shower: "Salle de douche privative dans chaque chambre",
+      garden: "Jardin clos plein sud",
+      table: "Table de 16 places (20 avec la véranda)",
+      kitchen: "Cuisine équipée, électroménager en double",
+      laundry: "Lave-linge et sèche-linge",
+      selfCheckIn: "Arrivée autonome (serrure connectée)",
+    },
+    en: {
+      parking: "Free street parking",
+      gym: "Gym",
+      zen: "Zen space",
+      shower: "Private shower room in every bedroom",
+      garden: "South-facing enclosed garden",
+      table: "Table for 16 (20 with the veranda)",
+      kitchen: "Fully equipped kitchen, double appliances",
+      laundry: "Washer and dryer",
+      selfCheckIn: "Self check-in (smart lock)",
+    },
+    it: {
+      parking: "Parcheggio gratuito in strada",
+      gym: "Palestra",
+      zen: "Spazio zen",
+      shower: "Bagno privato con doccia in ogni camera",
+      garden: "Giardino recintato esposto a sud",
+      table: "Tavolo da 16 posti (20 con la veranda)",
+      kitchen: "Cucina attrezzata, elettrodomestici doppi",
+      laundry: "Lavatrice e asciugatrice",
+      selfCheckIn: "Arrivo autonomo (serratura connessa)",
+    },
+    de: {
+      parking: "Kostenloses Parken auf der Straße",
+      gym: "Fitnessraum",
+      zen: "Zen-Bereich",
+      shower: "Eigenes Duschbad in jedem Zimmer",
+      garden: "Eingezäunter Südgarten",
+      table: "Tisch für 16 Personen (20 mit der Veranda)",
+      kitchen: "Voll ausgestattete Küche, Geräte doppelt",
+      laundry: "Waschmaschine und Trockner",
+      selfCheckIn: "Selbstständige Ankunft (smartes Schloss)",
+    },
+    es: {
+      parking: "Aparcamiento gratuito en la calle",
+      gym: "Gimnasio",
+      zen: "Espacio zen",
+      shower: "Baño privado con ducha en cada habitación",
+      garden: "Jardín cerrado orientado al sur",
+      table: "Mesa para 16 (20 con la veranda)",
+      kitchen: "Cocina equipada, electrodomésticos dobles",
+      laundry: "Lavadora y secadora",
+      selfCheckIn: "Llegada autónoma (cerradura conectada)",
+    },
   };
   const amenity = AMENITY[locale] ?? AMENITY.fr;
-  const hour = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  // Format `HH:MM:SS` de schema.org, comme Albiez.
+  const hour = (h: number) => `${String(h).padStart(2, "0")}:00:00`;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "LodgingBusiness",
@@ -84,6 +153,9 @@ export default async function Home({
      */
     "@id": `${SITE_URL}/#lodging`,
     name: "Coliving Barbusse",
+    // Lien vers la fiche Google Business Profile de l'hôte, qui porte le même nom : c'est ce
+    // qui relie le site à la fiche (pas d'`alternateName`, les noms sont identiques).
+    hasMap: PROPERTY_INFO.googleMaps.shortlink,
     description: JSONLD_DESC[locale] ?? JSONLD_DESC.fr,
     url: `${SITE_URL}/${locale}`,
     image: `${SITE_URL}/images/house/3-maison-AI.jpg`,
@@ -111,6 +183,12 @@ export default async function Home({
       { "@type": "LocationFeatureSpecification", name: amenity.parking, value: true },
       { "@type": "LocationFeatureSpecification", name: amenity.gym, value: true },
       { "@type": "LocationFeatureSpecification", name: amenity.zen, value: true },
+      { "@type": "LocationFeatureSpecification", name: amenity.shower, value: true },
+      { "@type": "LocationFeatureSpecification", name: amenity.garden, value: true },
+      { "@type": "LocationFeatureSpecification", name: amenity.table, value: true },
+      { "@type": "LocationFeatureSpecification", name: amenity.kitchen, value: true },
+      { "@type": "LocationFeatureSpecification", name: amenity.laundry, value: true },
+      { "@type": "LocationFeatureSpecification", name: amenity.selfCheckIn, value: true },
     ],
     aggregateRating: aggregateRatingJsonLd(),
     inLanguage: locale,
