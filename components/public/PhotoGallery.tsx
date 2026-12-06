@@ -14,7 +14,7 @@ const PHOTOS: { src: string; alt: keyof Dictionary["gallery"]["alts"] }[] = [
   { src: "/images/house/salon.jpg", alt: "living" },
   { src: "/images/house/salon-coin-apero.jpg", alt: "livingAperitif" },
   { src: "/images/house/entree-buanderie.jpg", alt: "entrance" },
-  { src: "/images/house/3-maison-AI.jpg", alt: "exterior" },
+  { src: "/images/house/3-maison.jpg", alt: "exterior" },
 ];
 
 export default function PhotoGallery() {

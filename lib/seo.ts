@@ -42,7 +42,7 @@ export { openGraphLocales, homePath };
  * Dimensions réelles du fichier (1536 × 1024), et non les 1200 × 630 déclarés jusque-là.
  */
 export const DEFAULT_OG_IMAGE = {
-  url: `${SITE_URL}/images/house/3-maison-AI.jpg`,
+  url: `${SITE_URL}/images/house/3-maison.jpg`,
   width: 1536,
   height: 1024,
   alt: "Coliving Barbusse — maison de 9 chambres au Mans",

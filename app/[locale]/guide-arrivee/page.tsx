@@ -10,7 +10,7 @@ import { formatRange } from "@/components/public/BlogCard";
 import WifiQRCode from "@/components/guide/WifiQRCode";
 import { getWifi, wifiQrPayload } from "@/lib/wifi";
 
-const HERO_IMAGE = "/images/house/3-maison-AI.jpg";
+const HERO_IMAGE = "/images/house/3-maison.jpg";
 
 type Lang = Locale;
 

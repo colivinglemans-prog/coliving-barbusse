@@ -93,7 +93,7 @@ Les mêmes outils (`get_property_info`, `check_availability`, `get_quote`, `find
 
 - De 10 à 20 personnes. Espace de travail commun : grande table de 16 places (20 avec la véranda) ; présentations sur la smart TV du salon (HDMI)
 - Un bureau dans chaque chambre pour s'isoler en visio ; fibre et Wi-Fi 7 ultra haut débit
-- Pas de salle de réunion dédiée, pas de vidéoprojecteur, pas de paperboard
+- Pas de salle de réunion dédiée, pas de vidéoprojecteur, pas de paperboard ; la salle zen peut être transformée en salle de réunion
 - Seule la maison entière se loue : pas de location d'un bureau, d'un poste ou d'une chambre seule
 - Repas non inclus : cuisine équipée, traiteurs qui livrent, restaurants du centre-ville accessibles
 - Page dédiée : https://www.coliving-barbusse.fr/fr/seminaires

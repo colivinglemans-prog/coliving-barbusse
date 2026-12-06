@@ -17,7 +17,7 @@ await sharp(Buffer.from(logoSvg), { density: 300 })
 console.log("✓ profil-logo.png (1024×1024)");
 
 // 2) Couverture FB : façade recadrée 1640×624 (sujet centré pour le crop mobile)
-await sharp("public/images/house/3-maison-AI.jpg")
+await sharp("public/images/house/3-maison.jpg")
   .resize(1640, 624, { fit: "cover", position: "centre" })
   .jpeg({ quality: 85, mozjpeg: true })
   .toFile(`${OUT}/couverture-fb.jpg`);

@@ -5,7 +5,6 @@ import { alternatesFor, pageOpenGraph, pageTwitter, pricesPath, seminarsPath } f
 import { pricesContent } from "../tarifs/content";
 import { SITE_URL } from "@/lib/site";
 import { PROPERTY_INFO } from "@/lib/property-info";
-import { aggregateRatingJsonLd } from "@/lib/reviews";
 import type { Locale } from "@/lib/i18n";
 
 const WHATSAPP = "https://wa.me/33620921005";
@@ -372,8 +371,8 @@ export default async function Seminaires({
   /**
    * Deux blocs de données structurées.
    *
-   * Le `LodgingBusiness` de la page d'accueil décrit la maison ; celui-ci décrit **ce
-   * qu'elle permet en séminaire**, ce qui n'est pas la même chose. `maximumAttendeeCapacity`
+   * Le `LodgingBusiness` de la page d'accueil décrit la maison ; celui-ci, **sous le même
+   * `@id`**, n'y ajoute que **ce qu'elle permet en séminaire**. `maximumAttendeeCapacity`
    * vaut 20 — la capacité de travail assis en intérieur chauffé (la grande table de 16 places
    * plus les deux mini-tables de la véranda) : c'est le chiffre qu'un organisateur cherche,
    * et depuis novembre 2026 c'est aussi celui qu'on peut tenir en février.
@@ -385,17 +384,16 @@ export default async function Seminaires({
     {
       "@context": "https://schema.org",
       "@type": "LodgingBusiness",
-      "@id": `${SITE_URL}${seminarsPath(locale)}#lodging`,
+      /*
+       * **Le même `@id` que l'accueil** : c'est la même maison. Un `@id` propre à la page en
+       * déclarait une seconde (six avec les langues), homonyme et à la même adresse (relecture
+       * du 2026-12-06). Ce nœud ne garde que le nom et l'adresse (requis par Google pour un
+       * établissement) et ce que la page ajoute : la capacité de réunion et les équipements de
+       * travail. Le reste de l'entité (note, photos, annonces, horaires) est déclaré sur
+       * l'accueil — la note en particulier, que cette page n'affiche pas.
+       */
+      "@id": `${SITE_URL}/#lodging`,
       name: "Coliving Barbusse",
-      // Fiche Google Business Profile de l'hôte (même lien que le bloc de l'accueil).
-      hasMap: PROPERTY_INFO.googleMaps.shortlink,
-      sameAs: [PROPERTY_INFO.listings.airbnb, PROPERTY_INFO.listings.booking],
-      // Mêmes valeurs que le bloc de l'accueil (gamme choisie par l'hôte, langues de l'hôte).
-      priceRange: "€€€",
-      knowsLanguage: ["fr", "en"],
-      description: t.desc,
-      url: `${SITE_URL}${seminarsPath(locale)}`,
-      image: `${SITE_URL}/images/blog/seminaire.jpg`,
       address: {
         "@type": "PostalAddress",
         streetAddress: PROPERTY_INFO.address.street,
@@ -404,18 +402,15 @@ export default async function Seminaires({
         addressCountry: "FR",
       },
       geo: { "@type": "GeoCoordinates", ...PROPERTY_INFO.geo },
-      numberOfRooms: PROPERTY_INFO.bedrooms,
       maximumAttendeeCapacity: PROPERTY_INFO.maxGuests,
+      // Équipements de travail seulement (ceux de la maison sont sur l'accueil). Pas de salle de
+      // réunion dédiée : la salle zen peut en tenir lieu (précisé par l'hôte le 2026-12-06,
+      // `llms.txt`), la grande table est l'espace de travail commun.
       amenityFeature: [
-        { "@type": "LocationFeatureSpecification", name: "Meeting space", value: true },
+        { "@type": "LocationFeatureSpecification", name: "Shared work table for 16 (20 with the veranda)", value: true },
+        { "@type": "LocationFeatureSpecification", name: "Zen room convertible into a meeting room", value: true },
         { "@type": "LocationFeatureSpecification", name: "Presentation screen (smart TV, HDMI)", value: true },
-        { "@type": "LocationFeatureSpecification", name: "Free street parking", value: true },
-        { "@type": "LocationFeatureSpecification", name: "High-speed Wi-Fi", value: true },
-        { "@type": "LocationFeatureSpecification", name: "Private shower room in every bedroom", value: true },
-        { "@type": "LocationFeatureSpecification", name: "Garden", value: true },
-        { "@type": "LocationFeatureSpecification", name: "Gym", value: true },
       ],
-      aggregateRating: aggregateRatingJsonLd(),
       // Pas d'`inLanguage` : la propriété ne s'applique pas à un `LodgingBusiness` (elle reste
       // sur la `FAQPage`, qui est une page).
     },

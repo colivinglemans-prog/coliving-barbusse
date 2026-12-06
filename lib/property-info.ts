@@ -24,6 +24,11 @@ export const PROPERTY_INFO = {
   },
   maxGuests: 20,
   /**
+   * Nombre total de pièces de la maison, hors salles de bains (donné par l'hôte le 2026-12-06).
+   * Lu par le JSON-LD (`numberOfRooms` d'un `House`, distinct de `numberOfBedrooms`).
+   */
+  rooms: 13,
+  /**
    * Salles de douche privatives, une par chambre (`llms.txt`). Les 4 WC séparés ne sont pas des
    * salles de bains. Lu par le JSON-LD (`numberOfBathroomsTotal`).
    */
