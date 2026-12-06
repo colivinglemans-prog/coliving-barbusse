@@ -23,6 +23,17 @@ export const PROPERTY_INFO = {
     es: "antes de las 11:00",
   },
   maxGuests: 20,
+  /** Surface habitable annoncée (`llms.txt` : « maison entière de 215 m² »), lue par le JSON-LD. */
+  areaM2: 215,
+  /**
+   * Annonces de la maison entière sur les plateformes (données par l'hôte le 2026-12-06), lues
+   * par le JSON-LD (`sameAs`). Airbnb sous son adresse canonique `rooms/…`, celle vers laquelle
+   * redirige le lien court `airbnb.fr/h/maison-privative-lemans`.
+   */
+  listings: {
+    airbnb: "https://www.airbnb.fr/rooms/1568872179155283702",
+    booking: "https://www.booking.com/hotel/fr/house-with-9-private-suites-near-le-mans-circuit-le-mans.html",
+  },
   /** Neuf chambres, chacune avec sa salle de douche. Lu par le JSON-LD (`numberOfRooms`). */
   bedrooms: 9,
   // Le Wi-Fi n'est plus ici (dépôt public) : `lib/wifi.ts`, variables WIFI_SSID / WIFI_PASSWORD.

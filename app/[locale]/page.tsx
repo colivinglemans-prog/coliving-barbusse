@@ -146,7 +146,13 @@ export default async function Home({
   const hour = (h: number) => `${String(h).padStart(2, "0")}:00:00`;
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "LodgingBusiness",
+    /*
+     * Deux types pour une seule entité, comme Albiez : `House` décrit le **lieu** (surface,
+     * capacité), `LodgingBusiness` l'**activité** de location. Le second porte la note : Google
+     * n'accepte `aggregateRating` que sur une liste fermée de types, dont `LocalBusiness` et
+     * ses sous-types ; `House` seul n'en fait pas partie. Ne pas retirer l'un sans l'autre.
+     */
+    "@type": ["House", "LodgingBusiness"],
     /*
      * Une seule entité pour les cinq langues : le même `@id` sur `/fr`, `/en`… (le `url`, lui,
      * reste celui de la page). Distinct du `…/seminaires#lodging`, qui décrit l'usage séminaire.
@@ -156,9 +162,24 @@ export default async function Home({
     // Lien vers la fiche Google Business Profile de l'hôte, qui porte le même nom : c'est ce
     // qui relie le site à la fiche (pas d'`alternateName`, les noms sont identiques).
     hasMap: PROPERTY_INFO.googleMaps.shortlink,
+    // Les annonces de la même maison sur les plateformes.
+    sameAs: [PROPERTY_INFO.listings.airbnb, PROPERTY_INFO.listings.booking],
     description: JSONLD_DESC[locale] ?? JSONLD_DESC.fr,
     url: `${SITE_URL}/${locale}`,
-    image: `${SITE_URL}/images/house/3-maison-AI.jpg`,
+    // Plusieurs photos, comme le recommande Google : la maison d'abord (photo historique du
+    // bloc), puis la tablée, une chambre avec sa salle de douche et le jardin.
+    image: [
+      `${SITE_URL}/images/house/3-maison-AI.jpg`,
+      `${SITE_URL}/images/house/cuisine-table-16-places.jpg`,
+      `${SITE_URL}/images/rooms/chambre-7/1-Chambre7.jpg`,
+      `${SITE_URL}/images/garden/20260528_183440.jpg`,
+    ],
+    floorSize: { "@type": "QuantitativeValue", value: PROPERTY_INFO.areaM2, unitCode: "MTK" },
+    occupancy: {
+      "@type": "QuantitativeValue",
+      maxValue: PROPERTY_INFO.maxGuests,
+      unitText: "person",
+    },
     address: {
       "@type": "PostalAddress",
       streetAddress: PROPERTY_INFO.address.street,
@@ -190,8 +211,9 @@ export default async function Home({
       { "@type": "LocationFeatureSpecification", name: amenity.laundry, value: true },
       { "@type": "LocationFeatureSpecification", name: amenity.selfCheckIn, value: true },
     ],
+    // 30 avis : exactement ceux que la page affiche (`data/reviews.json`, section d'avis).
+    // Pas d'`inLanguage` : la propriété ne s'applique pas à un `LodgingBusiness`.
     aggregateRating: aggregateRatingJsonLd(),
-    inLanguage: locale,
   };
 
   return (

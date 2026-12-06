@@ -389,6 +389,7 @@ export default async function Seminaires({
       name: "Coliving Barbusse",
       // Fiche Google Business Profile de l'hôte (même lien que le bloc de l'accueil).
       hasMap: PROPERTY_INFO.googleMaps.shortlink,
+      sameAs: [PROPERTY_INFO.listings.airbnb, PROPERTY_INFO.listings.booking],
       description: t.desc,
       url: `${SITE_URL}${seminarsPath(locale)}`,
       image: `${SITE_URL}/images/blog/seminaire.jpg`,
@@ -412,7 +413,8 @@ export default async function Seminaires({
         { "@type": "LocationFeatureSpecification", name: "Gym", value: true },
       ],
       aggregateRating: aggregateRatingJsonLd(),
-      inLanguage: locale,
+      // Pas d'`inLanguage` : la propriété ne s'applique pas à un `LodgingBusiness` (elle reste
+      // sur la `FAQPage`, qui est une page).
     },
     {
       "@context": "https://schema.org",
