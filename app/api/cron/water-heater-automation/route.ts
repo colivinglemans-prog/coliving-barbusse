@@ -6,6 +6,10 @@ import {
   getWaterHeaterStatus,
   getExpectedSettings,
   heatPumpStalled,
+  heaterDead,
+  waterTemperature,
+  keepManualBoost,
+  HEATER_DEAD,
   PAC_STALL,
   setAbsenceMode,
   setDHWMode,
@@ -19,6 +23,7 @@ import { beat } from "@/lib/heartbeat";
 import { applyWaterHeaterCommands } from "@/lib/water-heater-commands";
 import { reportAlerts, reportCronRun } from "@/lib/alert-memory";
 import { todayParis, nowParis, tomorrowParis } from "@sejour/socle/lib/time";
+import { freshLoad, readHeatingLoad, recordLoadDay } from "@/lib/heating-state";
 import {
   absenceSince,
   appendWaterHeaterLog,
@@ -26,14 +31,22 @@ import {
   entryOlderThan,
   logEntry,
   readWaterHeaterLog,
+  thermoPowerW,
+  trackBoostSince,
 } from "@/lib/water-heater-log";
 
 /**
  * Pilotage du ballon thermo, toutes les 15 min (cron-job.org).
  *
- * Éco 55 °C (50 °C maison vide), jamais de boost automatique ; **Absence aux heures de pic**
- * (`PEAK_WINDOWS`, `lib/cozytouch.ts` : 4 h 38-7 h et 16 h 38-22 h) quand des voyageurs sont
- * là — seul moyen mesuré de couper l'appoint de 1 800 W (coupures des 7-9/11/2026 à 9 kVA).
+ * Éco 55 °C (50 °C maison vide), jamais de boost automatique. **Absence aux heures de pic**
+ * (`PEAK_WINDOWS`, `lib/cozytouch.ts` : 4 h 38-7 h et 16 h 38-22 h) à 9 kVA seulement
+ * (`PEAK_ABSENCE`) : plus d'Absence depuis le passage à 12 kVA (06/12/2026).
+ *
+ * Depuis la panne du 5-6/12/2026, ce passage surveille aussi la chauffe (alerte
+ * `water-heater-heating`, deux passages de suite) : **thermo arrêté** (`heaterDead`, voyageurs
+ * là, eau sous 30 °C, compteur d'énergie figé depuis 1 h) et **PAC à l'arrêt** (`heatPumpStalled`,
+ * compteur d'heures figé depuis 2 h). Et il laisse tourner une **marche forcée lancée à la main**
+ * tant que l'eau est froide (`keepManualBoost`, 3 h au plus).
  *
  * Ordre des commandes : boost coupé d'abord ; mode et consigne ensuite ; **l'Absence en dernier**,
  * qu'on la pose ou qu'on la lève — on ne sait pas si un changement de mode ou de consigne la fait
@@ -104,16 +117,65 @@ export async function GET(request: NextRequest) {
     const { profile, peak, ...settings } = getExpectedSettings(guests, hour, paris.getMinutes());
     const earlier = entryOlderThan(log, now, PAC_STALL.afterMs);
     const stalled = heatPumpStalled(status, earlier, now, absenceSince(log, earlier?.at));
+    const dead = heaterDead(status, entryOlderThan(log, now, HEATER_DEAD.afterMs), now);
+
+    // Marche forcée lancée à la main sur une eau froide : ni le boost ni le mode ne sont touchés.
+    const boostSince = await trackBoostSince(status.boostActive, now, status.isAvailable);
+    const manualBoost = keepManualBoost(status, boostSince, now);
+    const target = manualBoost ? { ...settings, boost: true, mode: status.mode } : settings;
 
     // Ordre voulu, une commande par `try`, Absence toujours tentée en dernier
     // (`lib/water-heater-commands.ts`).
-    const { applied, failures } = await applyWaterHeaterCommands(status, settings, {
+    const { applied, failures } = await applyWaterHeaterCommands(status, target, {
       setBoostMode,
       setDHWMode,
       setTargetTemperature,
       setAbsenceMode,
     });
     const journal = [...applied, ...failures.map((f) => `ÉCHEC ${f.label}`)];
+
+    // Charge du jour : radiateurs (estimés il y a moins de 20 min) + thermo, pour calibrer le
+    // délestage (`recordLoadDay`, `lib/heating-state.ts`). Le thermo est mesuré par son compteur
+    // d'énergie depuis la dernière entrée du journal (les états de puissance restent figés).
+    const radiators = freshLoad(await readHeatingLoad(), now);
+    const thermoW = thermoPowerW(log[0], status.energyConsumption, now);
+    if (radiators && thermoW !== null) {
+      await recordLoadDay(today, { totalW: radiators.totalW + thermoW }, now);
+    }
+
+    // Chauffe : thermo arrêté (5 avec des voyageurs : douches froides ; 3 maison vide) et PAC à
+    // l'arrêt (4 / 3). Règle commune : deux passages de suite, une seule fois, retour en 1.
+    // Une détection qui ne sait pas (`null` : capteur absent, journal illisible, PAC au repos sur
+    // une eau chaude) ne touche pas à l'état : sans quoi un trou de mesure enverrait un faux
+    // « la chauffe a repris » (le 6/12 à 5 h). Le retour exige les deux à `false`.
+    const water = waterTemperature(status) ?? "?";
+    const heatingKnown = dead === true || stalled === true || (dead === false && stalled === false);
+    if (heatingKnown) await reportAlerts(
+      "water-heater-heating",
+      [
+        ...(dead === true
+          ? [{
+              id: "dead",
+              priority: (guests > 0 ? 5 : 3) as 3 | 5,
+              line: `Le thermo ne chauffe plus du tout : eau à ${water}°C, aucune consommation depuis plus d'une heure, ${guests} voyageur(s) dans la maison. Lancer la marche forcée (dashboard ou appli Cozytouch) et regarder l'écran du ballon (code d'erreur ?).`,
+            }]
+          : []),
+        ...(stalled === true
+          ? [{
+              id: "pac-stalled",
+              priority: (guests > 0 ? 4 : 3) as 3 | 4,
+              line: `PAC à l'arrêt depuis au moins deux heures : eau à ${water}°C pour une consigne de ${status.targetTemperature}°C. L'appoint chauffe seul (coût ×3), s'il chauffe. Regarder l'écran du ballon (code d'erreur ?) et les entrées d'air.`,
+            }]
+          : []),
+      ],
+      sendWaterHeaterAlert,
+      {
+        title: (c) => (c.some((a) => a.id === "dead") ? "Ballon arrêté : plus d'eau chaude" : "Ballon : PAC à l'arrêt"),
+        intro: `Constaté à deux passages de suite (${guests} personne(s)).`,
+        recoveredTitle: "Ballon : la chauffe a repris",
+        recoveredBody: "Le compteur de la PAC avance de nouveau et le thermo consomme : la chauffe a repris.",
+      },
+    ).catch((e) => console.error("[water-heater-automation] alerte chauffe:", e instanceof Error ? e.message : e));
 
     if (journal.length > 0 || (await claimHourlyLogSlot())) {
       await appendWaterHeaterLog(logEntry(now, guests, profile, peak, status, journal));
@@ -152,6 +214,8 @@ export async function GET(request: NextRequest) {
       peak,
       settings,
       heatPumpStalled: stalled,
+      heaterDead: dead,
+      manualBoost,
       middleTemperature: status.middleTemperature,
       applied,
       timestamp: now.toISOString(),

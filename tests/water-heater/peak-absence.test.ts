@@ -18,23 +18,23 @@ describe("heures de pic : 4 h 38-7 h et 16 h 38-22 h", () => {
   });
 });
 
-describe("réglages : Éco 55 °C, Absence au pic, jamais de boost", () => {
+describe("réglages à 9 kVA : Éco 55 °C, Absence au pic, jamais de boost", () => {
   it("voyageurs présents : Absence au pic seulement", () => {
     for (const guests of [1, 6, 10, 14, 20]) {
-      expect(getExpectedSettings(guests, 19, 0), `${guests} pers. 19 h`).toMatchObject({
+      expect(getExpectedSettings(guests, 19, 0, true), `${guests} pers. 19 h`).toMatchObject({
         mode: "manualEcoActive",
         targetTemperature: 55,
         boost: false,
         absence: true,
         peak: true,
       });
-      expect(getExpectedSettings(guests, 12, 0), `${guests} pers. 12 h`).toMatchObject({ absence: false, boost: false });
-      expect(getExpectedSettings(guests, 23, 0), `${guests} pers. 23 h`).toMatchObject({ absence: false });
+      expect(getExpectedSettings(guests, 12, 0, true), `${guests} pers. 12 h`).toMatchObject({ absence: false, boost: false });
+      expect(getExpectedSettings(guests, 23, 0, true), `${guests} pers. 23 h`).toMatchObject({ absence: false });
     }
   });
 
   it("maison vide : Éco 50 °C, jamais d'Absence", () => {
-    expect(getProfileSettings("vacant", true)).toEqual({ mode: "manualEcoActive", targetTemperature: 50, boost: false, absence: false });
+    expect(getProfileSettings("vacant", true, true)).toEqual({ mode: "manualEcoActive", targetTemperature: 50, boost: false, absence: false });
   });
 });
 
@@ -46,17 +46,17 @@ describe("PAC à l'arrêt", () => {
     expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false)).toBe(true);
   });
 
-  it("1 h seulement (compteur en heures entières), Absence, eau chaude ou compteur qui avance : non", () => {
-    expect(heatPumpStalled(s, { at: "2026-11-09T11:00:00Z", heatPumpHours: 1678 }, now, false)).toBe(false);
-    expect(heatPumpStalled({ ...s, absenceActive: true }, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false)).toBe(false);
-    expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, true)).toBe(false);
-    expect(heatPumpStalled({ ...s, middleTemperature: 52 }, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false)).toBe(false);
+  it("Absence à 9 kVA ou compteur qui avance : non ; 1 h seulement ou eau chaude sans appoint : on ne sait pas", () => {
+    expect(heatPumpStalled(s, { at: "2026-11-09T11:00:00Z", heatPumpHours: 1678 }, now, false)).toBeNull();
+    expect(heatPumpStalled({ ...s, absenceActive: true }, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false, true)).toBe(false);
+    expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, true, true)).toBe(false);
+    expect(heatPumpStalled({ ...s, middleTemperature: 52 }, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false)).toBeNull();
     expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1677 }, now, false)).toBe(false);
   });
 
   it("sondes aberrantes : rien d'inventé", () => {
     const bad = { ...s, middleTemperature: 0, bottomTemperature: 0 };
-    expect(heatPumpStalled(bad, { at: "2026-11-09T09:00:00Z", heatPumpHours: 1678 }, now, false)).toBe(false);
+    expect(heatPumpStalled(bad, { at: "2026-11-09T09:00:00Z", heatPumpHours: 1678 }, now, false)).toBeNull();
   });
 
   it("journal : entrée vieille de 2 h et Absence dans l'intervalle", () => {

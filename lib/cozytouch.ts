@@ -1,5 +1,6 @@
 import { getRedis } from "./redis";
 import type { CozytouchDHWMode, CozytouchWaterHeaterStatus } from "./types";
+import { PEAK_ABSENCE } from "./electrical-budget";
 
 // ─── Constants ──────────────────────────────────────────────
 
@@ -434,8 +435,9 @@ export function getWaterHeaterProfile(guests: number): WaterHeaterProfile {
 }
 
 /**
- * Heures de pic de la maison, où le thermo passe en **Absence** (coupures des 7, 8 et 9 novembre
- * 2026, 9 kVA, 14 voyageurs).
+ * Heures de pic de la maison, où le thermo passait en **Absence** à 9 kVA (coupures des 7, 8 et
+ * 9 novembre 2026, 14 voyageurs). **Plus d'Absence depuis le passage à 12 kVA (06/12/2026)** :
+ * `PEAK_ABSENCE` (`lib/electrical-budget.ts`) ; les plages restent journalisées et affichées.
  *
  * Mesuré le 9/11 au soir (compteur d'énergie du thermo) : en Éco (`manualEcoActive`), le thermo
  * lance quand même son appoint de 1 800 W — environ 2,1 kW consommés toute la soirée, PAC
@@ -466,11 +468,16 @@ export function isPeak(hour: number, minute = 0): boolean {
 
 /**
  * Réglages par profil : Éco (`manualEcoActive`) 55 °C occupé, 50 °C vide, jamais de boost
- * automatique ; **Absence pendant les heures de pic** quand des voyageurs sont là.
+ * automatique ; **Absence pendant les heures de pic** quand des voyageurs sont là, à 9 kVA
+ * seulement (`peakAbsence`).
  */
-export function getProfileSettings(profile: WaterHeaterProfile, peak: boolean): WaterHeaterProfileSettings {
+export function getProfileSettings(
+  profile: WaterHeaterProfile,
+  peak: boolean,
+  peakAbsence: boolean = PEAK_ABSENCE,
+): WaterHeaterProfileSettings {
   if (profile === "vacant") return { mode: "manualEcoActive", targetTemperature: 50, boost: false, absence: false };
-  return { mode: "manualEcoActive", targetTemperature: 55, boost: false, absence: peak };
+  return { mode: "manualEcoActive", targetTemperature: 55, boost: false, absence: peak && peakAbsence };
 }
 
 /** Réglages attendus : la même fonction pour l'automation, le contrôle et le dashboard. */
@@ -478,10 +485,11 @@ export function getExpectedSettings(
   guests: number,
   hour: number,
   minute = 0,
+  peakAbsence: boolean = PEAK_ABSENCE,
 ): WaterHeaterProfileSettings & { profile: WaterHeaterProfile; peak: boolean } {
   const profile = getWaterHeaterProfile(guests);
   const peak = isPeak(hour, minute);
-  return { ...getProfileSettings(profile, peak), profile, peak };
+  return { ...getProfileSettings(profile, peak, peakAbsence), profile, peak };
 }
 
 // Une sonde décrochée remonte 0 : hors de cette plage, une sonde est ignorée.
@@ -495,28 +503,93 @@ export function plausibleMiddle(
   return t != null && t >= PLAUSIBLE.min && t <= PLAUSIBLE.max ? t : undefined;
 }
 
+/** L'eau du thermo : la sonde du milieu, sinon celle du bas, sinon `undefined` (sondes aberrantes). */
+export function waterTemperature(
+  status: Pick<CozytouchWaterHeaterStatus, "middleTemperature" | "bottomTemperature">,
+): number | undefined {
+  const bottom = status.bottomTemperature >= PLAUSIBLE.min && status.bottomTemperature <= PLAUSIBLE.max
+    ? status.bottomTemperature
+    : undefined;
+  return plausibleMiddle(status) ?? bottom;
+}
+
 /**
  * PAC à l'arrêt : compteur d'heures immobile depuis une mesure vieille d'au moins **2 h** (le
- * compteur remonte des heures entières), eau à plus de 5 °C sous la consigne, et **aucune Absence**
- * dans l'intervalle (en Absence, la PAC s'arrête normalement). En Éco, le thermo compense alors
- * par l'appoint : l'alerte sert à le savoir (coût ×3), pas à sauver l'eau chaude.
+ * compteur remonte des heures entières), et soit l'eau à plus de 5 °C sous la consigne, soit le
+ * compteur d'appoint qui avance (l'appoint compense une PAC morte et remonte l'eau : sans ce
+ * second signe, l'alerte se fermait à tort chaque fois que l'eau était chaude).
+ *
+ * Trois réponses : `true` (à l'arrêt), `false` (**le compteur de la PAC a avancé** : seul signe
+ * de reprise), `null` (on ne sait pas : données absentes, mesure trop récente, ou PAC au repos
+ * sur une eau chaude sans appoint). Sur `null`, l'appelant ne touche pas à l'état de l'alerte.
+ *
+ * À 9 kVA seulement (`absenceExcuses`, défaut `PEAK_ABSENCE`), une Absence dans l'intervalle
+ * excuse l'arrêt. À 12 kVA, plus d'excuse : c'est cette exception qui avait remis le décompte à
+ * zéro à chaque pic et fait annoncer un « retour à la normale » le 6/12 à 5 h, ballon toujours
+ * arrêté.
  */
 export const PAC_STALL = { afterMs: 2 * 60 * 60 * 1000, gapC: 5 } as const;
 
 export function heatPumpStalled(
   status: Pick<
     CozytouchWaterHeaterStatus,
-    "heatPumpHours" | "middleTemperature" | "bottomTemperature" | "targetTemperature" | "absenceActive"
+    "heatPumpHours" | "electricHours" | "middleTemperature" | "bottomTemperature" | "targetTemperature" | "absenceActive"
   >,
-  earlier: { at: string; heatPumpHours?: number } | null,
+  earlier: { at: string; heatPumpHours?: number; electricHours?: number } | null,
   now: Date,
   absenceSince: boolean,
+  absenceExcuses: boolean = PEAK_ABSENCE,
+): boolean | null {
+  if (absenceExcuses && (status.absenceActive || absenceSince)) return false;
+  if (!earlier || earlier.heatPumpHours == null || status.heatPumpHours == null) return null;
+  if (now.getTime() - new Date(earlier.at).getTime() < PAC_STALL.afterMs) return null;
+  if (status.heatPumpHours !== earlier.heatPumpHours) return false;
+  const water = waterTemperature(status);
+  if (water !== undefined && water < status.targetTemperature - PAC_STALL.gapC) return true;
+  const electricRan =
+    status.electricHours != null && earlier.electricHours != null && status.electricHours > earlier.electricHours;
+  return electricRan ? true : null;
+}
+
+/**
+ * Thermo complètement arrêté (panne du 5/12/2026, 13 h 30 → 6/12, 8 h 50 : ni PAC ni appoint,
+ * eau à 12 °C, 16 voyageurs) : l'eau est sous **30 °C** et le compteur d'énergie n'a pas bougé
+ * depuis une mesure vieille d'au moins **1 h**. Absence ou pas : à 30 °C, le thermo doit chauffer.
+ * Eau sous 30 °C = jamais un ballon qui a fini sa chauffe.
+ *
+ * Les voyageurs ne décident que de la gravité (route) : un départ ne doit pas fermer l'alerte d'un
+ * thermo toujours mort. `null` = on ne sait pas (données absentes, mesure trop récente).
+ */
+export const HEATER_DEAD = { afterMs: 60 * 60 * 1000, belowC: 30, toleranceWh: 10 } as const;
+
+export function heaterDead(
+  status: Pick<CozytouchWaterHeaterStatus, "energyConsumption" | "middleTemperature" | "bottomTemperature">,
+  earlier: { at: string; energy?: number } | null,
+  now: Date,
+): boolean | null {
+  if (!earlier || earlier.energy == null || status.energyConsumption == null) return null;
+  if (now.getTime() - new Date(earlier.at).getTime() < HEATER_DEAD.afterMs) return null;
+  if (status.energyConsumption - earlier.energy > HEATER_DEAD.toleranceWh) return false;
+  const water = waterTemperature(status);
+  if (water === undefined) return null;
+  return water < HEATER_DEAD.belowC;
+}
+
+/**
+ * Marche forcée lancée à la main (l'hôte, le 6/12/2026 à 8 h 53, sur l'alerte : c'est elle qui a
+ * relancé le thermo). L'automation la laisse tourner, mode compris, tant que l'eau est sous
+ * **40 °C** et pendant **3 h** au plus depuis qu'elle l'a vue ; ensuite, la règle « jamais de
+ * boost » reprend. `boostSince` : premier passage qui l'a constatée (`null` si inconnu).
+ */
+export const MANUAL_BOOST = { maxMs: 3 * 60 * 60 * 1000, belowC: 40 } as const;
+
+export function keepManualBoost(
+  status: Pick<CozytouchWaterHeaterStatus, "boostActive" | "middleTemperature" | "bottomTemperature">,
+  boostSince: string | null,
+  now: Date,
 ): boolean {
-  if (status.absenceActive || absenceSince) return false;
-  if (!earlier || earlier.heatPumpHours == null || status.heatPumpHours == null) return false;
-  if (now.getTime() - new Date(earlier.at).getTime() < PAC_STALL.afterMs) return false;
-  const bottom = status.bottomTemperature >= PLAUSIBLE.min ? status.bottomTemperature : undefined;
-  const water = plausibleMiddle(status) ?? bottom;
-  if (water === undefined) return false;
-  return status.heatPumpHours === earlier.heatPumpHours && water < status.targetTemperature - PAC_STALL.gapC;
+  if (!status.boostActive || !boostSince) return false;
+  if (now.getTime() - new Date(boostSince).getTime() >= MANUAL_BOOST.maxMs) return false;
+  const water = waterTemperature(status);
+  return water !== undefined && water < MANUAL_BOOST.belowC;
 }

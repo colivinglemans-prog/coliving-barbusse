@@ -10,8 +10,9 @@
  * - `radiatorCapW` : au-delà, des étages passent en éco un quart d'heure (`lib/load-shedding.ts`).
  *   Le reste de l'abonnement est laissé au ballon classique de 300 L (~3 kW, permanent) et à
  *   la cuisine.
- * - L'appoint du ballon ne dépend plus de ce budget : le thermo passe en Absence aux heures de
- *   pic (`PEAK_WINDOWS`, `lib/cozytouch.ts`), seul moyen mesuré de couper son appoint.
+ * - L'appoint du ballon (1 800 W) : à 9 kVA, le thermo passait en Absence aux heures de pic
+ *   (`PEAK_WINDOWS`, `lib/cozytouch.ts`), seul moyen mesuré de couper son appoint. À 12 kVA
+ *   (06/12/2026), plus d'Absence : la priorité est l'eau chaude (`PEAK_ABSENCE`).
  *
  * À remplacer par une mesure dès qu'un module TIC lira le Linky (voir TODO).
  */
@@ -23,6 +24,13 @@ const BY_KVA = {
 } as const;
 
 export const ELECTRICAL_BUDGET = { kva: SUBSCRIBED_KVA, ...BY_KVA[SUBSCRIBED_KVA] };
+
+/**
+ * Absence du thermo aux heures de pic : seulement à 9 kVA. Décision de l'hôte du 06/12/2026,
+ * passage à 12 kVA : l'Absence avait masqué la panne du thermo du 5-6/12 (19 h sans chauffe,
+ * groupe de 16 voyageurs) et la marge de 3 kVA couvre l'appoint.
+ */
+export const PEAK_ABSENCE: boolean = (SUBSCRIBED_KVA as number) === 9;
 
 /**
  * Délestage des radiateurs **en observation** depuis sa mise en service (2026-11-09) : il calcule

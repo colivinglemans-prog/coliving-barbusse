@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import type { CozytouchWaterHeaterStatus, CozytouchDHWMode } from "@/lib/types";
+import type { DailyHeatingHours } from "@/lib/water-heater-log";
 
 interface WaterHeaterCardProps {
   data: CozytouchWaterHeaterStatus;
   seriesNote: string;
+  /** Heures de PAC et d'appoint par jour (06/12/2026), le plus récent en tête. */
+  daily?: DailyHeatingHours[];
   onSetMode: (mode: CozytouchDHWMode) => void;
   onSetBoost: (on: boolean) => void;
   onRefresh: () => void;
@@ -22,6 +25,7 @@ const MODE_CONFIG: { mode: CozytouchDHWMode; label: string; color: string; activ
 export default function WaterHeaterCard({
   data,
   seriesNote,
+  daily,
   onSetMode,
   onSetBoost,
   onRefresh,
@@ -170,6 +174,46 @@ export default function WaterHeaterCard({
               Actualiser
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Heures de PAC et d'appoint par jour : la PAC fait-elle son travail ? */}
+      {daily && daily.length > 0 && (
+        <div className="mb-4">
+          <p className="mb-2 text-sm font-medium text-gray-500">Qui chauffe, jour par jour</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-gray-400">
+                  <th className="py-1 pr-3 font-medium">Jour</th>
+                  <th className="py-1 pr-3 font-medium">Voyageurs</th>
+                  <th className="py-1 pr-3 font-medium">PAC</th>
+                  <th className="py-1 pr-3 font-medium">Appoint</th>
+                </tr>
+              </thead>
+              <tbody>
+                {daily.map((d) => {
+                  // Appoint plus long que la PAC : la PAC ne fait pas son travail.
+                  const warn = d.electricHours > d.heatPumpHours && d.electricHours >= 2;
+                  return (
+                    <tr key={d.date} className={`border-t border-gray-100 ${warn ? "text-red-600" : "text-gray-700"}`}>
+                      <td className="py-1 pr-3">
+                        {new Date(`${d.date}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}
+                      </td>
+                      <td className="py-1 pr-3">{d.maxGuests}</td>
+                      <td className="py-1 pr-3">{d.heatPumpHours} h</td>
+                      <td className="py-1 pr-3">
+                        {d.electricHours} h{warn ? " ⚠" : ""}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-1 text-xs text-gray-400">
+            Compteurs du ballon, en heures entières. En rouge : l&apos;appoint (1 800 W, coût ×3) a plus tourné que la PAC.
+          </p>
         </div>
       )}
 

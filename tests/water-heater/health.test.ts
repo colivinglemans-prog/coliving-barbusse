@@ -17,8 +17,9 @@ function eco(over: Partial<HealthStatus> = {}): HealthStatus {
   };
 }
 
-const ids = (s: HealthStatus, hour = 12, minute = 0, stalled = false, guests = GROUP) =>
-  waterHeaterIssues(guests, hour, minute, s, stalled).map((i) => i.id);
+/** Règles de 9 kVA (Absence au pic) par défaut : c'est là qu'elles ont le plus à vérifier. */
+const ids = (s: HealthStatus, hour = 12, minute = 0, guests = GROUP, opts = { peakAbsence: true, manualBoost: false }) =>
+  waterHeaterIssues(guests, hour, minute, s, opts).map((i) => i.id);
 
 describe("waterHeaterIssues", () => {
   it("conforme hors pic, et en Absence au pic : rien", () => {
@@ -36,7 +37,7 @@ describe("waterHeaterIssues", () => {
   });
 
   it("maison vide au pic : pas d'Absence attendue", () => {
-    expect(ids(eco({ targetTemperature: 50 }), 19, 0, false, 0)).toEqual([]);
+    expect(ids(eco({ targetTemperature: 50 }), 19, 0, 0)).toEqual([]);
   });
 
   it("boost, mode ou consigne divergents : signalés", () => {
@@ -45,8 +46,18 @@ describe("waterHeaterIssues", () => {
     expect(ids(eco({ targetTemperature: 60 }))).toEqual(["target"]);
   });
 
-  it("PAC à l'arrêt et sonde du milieu absente : signalées", () => {
-    expect(ids(eco({ middleTemperature: 25 }), 12, 0, true)).toEqual(["pac-stalled"]);
+  it("sonde du milieu absente : signalée", () => {
     expect(ids(eco({ middleTemperature: 0 }))).toEqual(["middle-missing"]);
+  });
+
+  it("12 kVA : plus d'Absence attendue au pic, une Absence posée est signalée", () => {
+    const at12 = { peakAbsence: false, manualBoost: false };
+    expect(ids(eco(), 19, 0, GROUP, at12)).toEqual([]);
+    expect(ids(eco({ absenceActive: true }), 19, 0, GROUP, at12)).toEqual(["absence-stuck"]);
+  });
+
+  it("marche forcée lancée à la main et gardée : ni boost ni mode signalés", () => {
+    const kept = { peakAbsence: false, manualBoost: true };
+    expect(ids(eco({ boostActive: true, mode: "manualEcoInactive", middleTemperature: 13 }), 9, 0, GROUP, kept)).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCronAuth } from "@sejour/socle/lib/cron-auth";
-import { getWaterHeaterStatus, getWaterHeaterProfile, heatPumpStalled, PAC_STALL } from "@/lib/cozytouch";
-import { absenceSince, entryOlderThan, readWaterHeaterLog } from "@/lib/water-heater-log";
+import { getWaterHeaterStatus, getWaterHeaterProfile, keepManualBoost } from "@/lib/cozytouch";
+import { readBoostSince } from "@/lib/water-heater-log";
 import { getActiveBookings, countGuests } from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
@@ -17,10 +17,13 @@ import { beat } from "@/lib/heartbeat";
  *   l'automation, lancée à la même minute, est en train d'appliquer ne survit pas ;
  * - une seule fois tant qu'il dure (il repartait toutes les 2 h jusqu'au 2026-11-10) ;
  * - le retour à la normale part en priorité 1.
+ *
+ * La chauffe (PAC à l'arrêt, thermo arrêté) n'est plus contrôlée ici : `water-heater-automation`
+ * la surveille toutes les 15 min depuis le 06/12/2026.
  */
 const LABEL = "Contrôle du ballon";
 
-// Trois lectures (réservations, ballon, journal) : < 8 s mesurés.
+// Trois lectures (réservations, ballon, date du boost) : < 8 s mesurés.
 export const maxDuration = 30;
 
 export async function GET(request: NextRequest) {
@@ -33,17 +36,16 @@ export async function GET(request: NextRequest) {
     const currentHour = currentHourParis();
 
     const now = new Date();
-    const [bookings, status, log] = await Promise.all([
+    const [bookings, status, boostSince] = await Promise.all([
       withStayHours(getActiveBookings()),
       getWaterHeaterStatus(),
-      readWaterHeaterLog(24),
+      readBoostSince(),
     ]);
 
     const guests = countGuests(bookings, today, currentHour);
     const profile = getWaterHeaterProfile(guests);
-    const earlier = entryOlderThan(log, now, PAC_STALL.afterMs);
-    const stalled = heatPumpStalled(status, earlier, now, absenceSince(log, earlier?.at));
-    const issues = waterHeaterIssues(guests, currentHour, nowParis().getMinutes(), status, stalled);
+    const manualBoost = keepManualBoost(status, boostSince, now);
+    const issues = waterHeaterIssues(guests, currentHour, nowParis().getMinutes(), status, { manualBoost });
 
     const alert = await reportAlerts(
       "water-heater-health",

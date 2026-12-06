@@ -120,3 +120,95 @@ export function absenceSince(entries: readonly WaterHeaterLogEntry[], since: str
   if (!since) return false;
   return entries.some((e) => e.at >= since && e.absence === true);
 }
+
+/**
+ * Depuis quand le boost est constaté (marche forcée lancée à la main, `keepManualBoost`) : posé
+ * au premier passage qui le voit, effacé dès qu'il n'est plus actif. Ne lève jamais : Redis
+ * injoignable → `null`, et le boost est coupé comme avant.
+ */
+const BOOST_SINCE_KEY = redisKey("water-heater", "boost-since");
+
+export async function trackBoostSince(active: boolean, now: Date, available = true): Promise<string | null> {
+  try {
+    const redis = getRedis();
+    if (!active) {
+      // Une lecture vide (thermo indisponible) remonte `boostActive: false` : on n'efface pas, sans
+      // quoi les 3 h repartiraient de zéro au passage suivant.
+      if (available) await redis.del(BOOST_SINCE_KEY);
+      return null;
+    }
+    // 48 h : un boost que la coupure ne parvient pas à arrêter ne rouvre pas de nouvelle fenêtre.
+    await redis.set(BOOST_SINCE_KEY, now.toISOString(), { nx: true, ex: 48 * 3600 });
+    return (await redis.get<string>(BOOST_SINCE_KEY)) ?? null;
+  } catch (e) {
+    console.error("[water-heater-log] boost-since:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/** Lecture seule, pour le contrôle du ballon (qui ne doit pas poser la date à la place de l'automation). */
+export async function readBoostSince(): Promise<string | null> {
+  try {
+    return (await getRedis().get<string>(BOOST_SINCE_KEY)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Heures de PAC et d'appoint par jour (heure de Paris), d'après les compteurs cumulés du journal :
+ * écart entre la première entrée du jour et la première du lendemain (la dernière du jour pour
+ * aujourd'hui, ou si le lendemain manque). Le jour le plus ancien, peut-être tronqué par la limite
+ * de lecture, est écarté. Affiché par le dashboard pour voir si la PAC fait son travail.
+ */
+export interface DailyHeatingHours {
+  date: string;
+  heatPumpHours: number;
+  electricHours: number;
+  maxGuests: number;
+}
+
+export function dailyHeatingHours(entries: readonly WaterHeaterLogEntry[], days: number): DailyHeatingHours[] {
+  const asc = [...entries]
+    .filter((e) => e.heatPumpHours != null && e.electricHours != null)
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const byDay = new Map<string, WaterHeaterLogEntry[]>();
+  for (const e of asc) {
+    const d = new Date(e.at).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    const list = byDay.get(d) ?? [];
+    list.push(e);
+    byDay.set(d, list);
+  }
+  const dates = [...byDay.keys()].sort();
+  const out: DailyHeatingHours[] = [];
+  dates.forEach((d, i) => {
+    const list = byDay.get(d)!;
+    const following = dates[i + 1] ? byDay.get(dates[i + 1])![0] : null;
+    // Un jour sans entrée (panne Redis) ne reporte pas ses heures sur la veille.
+    const contiguous = following !== null && Date.parse(following.at) - Date.parse(list[list.length - 1].at) <= 24 * 3_600_000;
+    const next = contiguous ? following! : list[list.length - 1];
+    out.push({
+      date: d,
+      heatPumpHours: Math.max(0, next.heatPumpHours! - list[0].heatPumpHours!),
+      electricHours: Math.max(0, next.electricHours! - list[0].electricHours!),
+      maxGuests: Math.max(...list.map((e) => e.guests)),
+    });
+  });
+  return out.slice(1).slice(-days).reverse();
+}
+
+/**
+ * Puissance moyenne du thermo depuis une entrée du journal, d'après le compteur d'énergie cumulé
+ * (Wh) : les états de puissance remontés par Cozytouch restent figés (1 800 W d'appoint affichés
+ * en permanence). `null` si l'écart est trop court (moins de 10 min) ou un compteur absent.
+ */
+export function thermoPowerW(
+  last: Pick<WaterHeaterLogEntry, "at" | "energy"> | undefined,
+  energyNow: number | undefined,
+  now: Date,
+): number | null {
+  if (!last || last.energy == null || energyNow == null) return null;
+  const hours = (now.getTime() - new Date(last.at).getTime()) / 3_600_000;
+  if (hours < 10 / 60) return null;
+  return Math.max(0, Math.round((energyNow - last.energy) / hours));
+}

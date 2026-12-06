@@ -8,7 +8,7 @@ import type { HeatzyDevice, HeatzyDeviceAlert } from "@/lib/types";
 import { todayParis, nowParis } from "@sejour/socle/lib/time";
 import { isExcludedStatus } from "@sejour/socle/lib/booking-status";
 import { guard } from "@/lib/auth";
-import { freshLoad, readHeatingLoad } from "@/lib/heating-state";
+import { freshLoad, readHeatingLoad, readLoadDays } from "@/lib/heating-state";
 import { ELECTRICAL_BUDGET } from "@/lib/electrical-budget";
 
 /** Returns the target temperature (°C) for the current mode */
@@ -228,7 +228,14 @@ export async function GET(request: NextRequest) {
         }
       : null;
 
-    return NextResponse.json({ zones, alertCount, occupied, summerMode, load, ...finalRules, serverTime: `${todayParis()} ${currentHour}h (Paris)` });
+    // Charge maximale estimée des 14 derniers jours (06/12/2026), pour calibrer le délestage.
+    const base = new Date(`${todayParis()}T12:00:00Z`);
+    const dates = Array.from({ length: 14 }, (_, i) =>
+      new Date(base.getTime() - i * 24 * 3600 * 1000).toISOString().slice(0, 10),
+    );
+    const loadHistory = await readLoadDays(dates);
+
+    return NextResponse.json({ zones, alertCount, occupied, summerMode, load, loadHistory, ...finalRules, serverTime: `${todayParis()} ${currentHour}h (Paris)` });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });

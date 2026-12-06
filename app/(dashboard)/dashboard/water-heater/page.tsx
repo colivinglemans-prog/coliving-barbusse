@@ -2,14 +2,18 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { CozytouchWaterHeaterStatus, CozytouchDHWMode } from "@/lib/types";
+import type { DailyHeatingHours } from "@/lib/water-heater-log";
 import DashboardNav from "@/components/dashboard/DashboardNav";
 import WaterHeaterCard from "@/components/dashboard/WaterHeaterCard";
 
 interface WaterHeaterData {
   status: CozytouchWaterHeaterStatus;
   seriesNote: string;
-  /** Heure de pic (4 h 38-7 h, 16 h 38-22 h) : le thermo doit être en Absence. */
+  /** Heure de pic (4 h 38-7 h, 16 h 38-22 h) : le thermo est en Absence si `peakAbsence` (9 kVA). */
   peak?: boolean;
+  peakAbsence?: boolean;
+  /** Heures de PAC et d'appoint par jour, le plus récent en tête. */
+  daily?: DailyHeatingHours[];
 }
 
 export default function WaterHeaterPage() {
@@ -112,12 +116,14 @@ export default function WaterHeaterPage() {
         {data && (
           <div
             className={`mb-4 rounded-2xl border p-4 text-sm ${
-              data.peak ? "border-amber-200 bg-amber-50 text-amber-900" : "border-sky-200 bg-sky-50 text-sky-900"
+              data.peak && data.peakAbsence ? "border-amber-200 bg-amber-50 text-amber-900" : "border-sky-200 bg-sky-50 text-sky-900"
             }`}
           >
-            {data.peak
+            {data.peak && data.peakAbsence
               ? "Heure de pic (4 h 38-7 h, 16 h 38-22 h) : thermo en Absence, le ballon classique fournit l'eau chaude."
-              : "Hors pic : thermo en Éco 55 °C, il gère seul PAC et appoint."}
+              : data.peakAbsence
+                ? "Hors pic : thermo en Éco 55 °C, il gère seul PAC et appoint."
+                : "Thermo en Éco 55 °C à toute heure (12 kVA, plus d'Absence aux heures de pic) : il gère seul PAC et appoint."}
             {" "}Absence constatée : {data.status.absenceActive ? "oui" : "non"}.
             {effectiveRole === "admin" && (
               <button
@@ -137,6 +143,7 @@ export default function WaterHeaterPage() {
           <WaterHeaterCard
             data={data.status}
             seriesNote={data.seriesNote}
+            daily={data.daily}
             onSetMode={(mode: CozytouchDHWMode) => handleControl({ action: "setMode", mode })}
             onSetBoost={(on: boolean) => handleControl({ action: "setBoost", on })}
             onRefresh={() => handleControl({ action: "refresh" })}

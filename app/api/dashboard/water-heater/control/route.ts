@@ -10,6 +10,7 @@ import type { CozytouchDHWMode } from "@/lib/types";
 import { auth, guard } from "@/lib/auth";
 import { isPeak } from "@/lib/cozytouch";
 import { nowParis } from "@sejour/socle/lib/time";
+import { PEAK_ABSENCE } from "@/lib/electrical-budget";
 
 /** Modes qui laissent tourner l'appoint électrique de 1 800 W. */
 const BOOSTER_MODES: ReadonlySet<CozytouchDHWMode> = new Set(["autoMode", "manualEcoInactive"]);
@@ -18,10 +19,11 @@ const BOOSTER_MODES: ReadonlySet<CozytouchDHWMode> = new Set(["autoMode", "manua
  * Commande manuelle qui rallumerait l'appoint (boost, Éco+, Performance) : refusée aux heures
  * de pic (`PEAK_WINDOWS`), où le thermo doit être en Absence (coupures des 7-9/11/2026 à 9 kVA).
  * L'admin peut passer outre avec `force: true` ; l'automation reprend la main à son passage suivant.
+ * À 9 kVA seulement (`PEAK_ABSENCE`) : plus de refus depuis le passage à 12 kVA (06/12/2026).
  */
 async function boosterRefusal(request: NextRequest, force: boolean): Promise<NextResponse | null> {
   const paris = nowParis();
-  if (!isPeak(paris.getHours(), paris.getMinutes())) return null;
+  if (!PEAK_ABSENCE || !isPeak(paris.getHours(), paris.getMinutes())) return null;
   if (force && (await guard.role(request)) === auth.adminRole) return null;
   return NextResponse.json(
     {

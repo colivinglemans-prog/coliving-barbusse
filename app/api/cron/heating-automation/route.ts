@@ -40,6 +40,7 @@ import {
   readPowerCut,
   readShedState,
   saveHeatingLoad,
+  recordLoadDay,
   saveOnlineRadiators,
   savePowerCut,
   saveShedState,
@@ -303,6 +304,7 @@ export async function GET(request: NextRequest) {
             `Délestage (observation, non appliqué) : mettrait ${plan.zones.join(", ")} en éco (charge estimée ${load.totalW} W > ${plan.capW} W)`,
           );
         }
+        await recordLoadDay(today, { radiatorsW: load.totalW, capW: plan.capW }, now);
         await saveHeatingLoad({
           totalW: load.totalW,
           capW: plan.capW,
@@ -327,6 +329,7 @@ export async function GET(request: NextRequest) {
           }
         }
         await Promise.all([
+          recordLoadDay(today, { radiatorsW: load.totalW, capW: shed.capW }, now),
           saveShedState(shed),
           saveHeatingLoad({
             totalW: shed.remainingW,

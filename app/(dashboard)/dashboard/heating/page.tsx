@@ -15,7 +15,19 @@ interface ZoneData {
   devices: HeatzyDevice[];
 }
 
+interface LoadDay {
+  date: string;
+  capW?: number;
+  radiatorsW?: number;
+  radiatorsAt?: string;
+  overCapPasses?: number;
+  totalW?: number;
+  totalAt?: string;
+}
+
 interface HeatingData {
+  /** Charge maximale estimée par jour, le plus récent en tête (06/12/2026). */
+  loadHistory?: LoadDay[];
   zones: ZoneData[];
   alertCount: number;
   occupied: boolean;
@@ -432,6 +444,50 @@ export default function HeatingPage() {
                   </span>
                 )}
               </div>
+            )}
+            {data.loadHistory && data.loadHistory.length > 0 && (
+              <details className="mt-2 text-sm text-blue-700">
+                <summary className="cursor-pointer">Charge maximale estimée, jour par jour</summary>
+                <table className="mt-1 w-full text-left text-xs">
+                  <thead>
+                    <tr className="text-blue-500">
+                      <th className="py-1 pr-3 font-medium">Jour</th>
+                      <th className="py-1 pr-3 font-medium">Radiateurs</th>
+                      <th className="py-1 pr-3 font-medium">Passages au-dessus du plafond</th>
+                      <th className="py-1 pr-3 font-medium">Radiateurs + thermo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.loadHistory.map((d) => {
+                      const time = (iso?: string) =>
+                        iso
+                          ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })
+                          : "";
+                      return (
+                        <tr key={d.date} className="border-t border-blue-100">
+                          <td className="py-1 pr-3">
+                            {new Date(`${d.date}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}
+                          </td>
+                          <td className="py-1 pr-3">
+                            {d.radiatorsW != null ? `${(d.radiatorsW / 1000).toFixed(1)} kW à ${time(d.radiatorsAt)}` : "—"}
+                          </td>
+                          <td className={`py-1 pr-3 ${d.overCapPasses ? "font-medium text-orange-700" : ""}`}>
+                            {d.overCapPasses ?? 0}
+                            {d.capW ? ` (plafond ${(d.capW / 1000).toFixed(1)} kW)` : ""}
+                          </td>
+                          <td className="py-1 pr-3">
+                            {d.totalW != null ? `${(d.totalW / 1000).toFixed(1)} kW à ${time(d.totalAt)}` : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p className="mt-1 text-xs text-blue-500">
+                  Estimation pessimiste (un radiateur qui demande du chauffage compte pour 1 000 W). Ni le ballon
+                  classique (~3 kW) ni la cuisine ne sont mesurés ; le thermo est une moyenne sur environ 1 h (son pic d&apos;appoint est sous-estimé) : à comparer à l&apos;abonnement avec cette marge.
+                </p>
+              </details>
             )}
           </div>
         )}
