@@ -15,7 +15,7 @@
  *
  * À remplacer par une mesure dès qu'un module TIC lira le Linky (voir TODO).
  */
-export const SUBSCRIBED_KVA: 9 | 12 = 9;
+export const SUBSCRIBED_KVA: 9 | 12 = 12;
 
 const BY_KVA = {
   9: { radiatorCapW: 6000 },
