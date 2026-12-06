@@ -390,6 +390,9 @@ export default async function Seminaires({
       // Fiche Google Business Profile de l'hôte (même lien que le bloc de l'accueil).
       hasMap: PROPERTY_INFO.googleMaps.shortlink,
       sameAs: [PROPERTY_INFO.listings.airbnb, PROPERTY_INFO.listings.booking],
+      // Mêmes valeurs que le bloc de l'accueil (gamme choisie par l'hôte, langues de l'hôte).
+      priceRange: "€€€",
+      knowsLanguage: ["fr", "en"],
       description: t.desc,
       url: `${SITE_URL}${seminarsPath(locale)}`,
       image: `${SITE_URL}/images/blog/seminaire.jpg`,

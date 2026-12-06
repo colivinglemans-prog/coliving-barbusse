@@ -164,6 +164,11 @@ export default async function Home({
     hasMap: PROPERTY_INFO.googleMaps.shortlink,
     // Les annonces de la même maison sur les plateformes.
     sameAs: [PROPERTY_INFO.listings.airbnb, PROPERTY_INFO.listings.booking],
+    // Gamme de prix choisie par l'hôte (2026-12-06) : un symbole, jamais obsolète quand la
+    // grille bouge, plutôt qu'une fourchette chiffrée.
+    priceRange: "€€€",
+    // Langues de l'hôte, affichées dans la section de l'hôte (« Français, English »).
+    knowsLanguage: ["fr", "en"],
     description: JSONLD_DESC[locale] ?? JSONLD_DESC.fr,
     url: `${SITE_URL}/${locale}`,
     // Plusieurs photos, comme le recommande Google : la maison d'abord (photo historique du
