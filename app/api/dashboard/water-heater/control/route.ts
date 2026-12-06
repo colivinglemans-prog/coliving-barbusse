@@ -11,6 +11,7 @@ import { auth, guard } from "@/lib/auth";
 import { isPeak } from "@/lib/cozytouch";
 import { nowParis } from "@sejour/socle/lib/time";
 import { PEAK_ABSENCE } from "@/lib/electrical-budget";
+import { resetBoostSince } from "@/lib/water-heater-log";
 
 /** Modes qui laissent tourner l'appoint électrique de 1 800 W. */
 const BOOSTER_MODES: ReadonlySet<CozytouchDHWMode> = new Set(["autoMode", "manualEcoInactive"]);
@@ -66,6 +67,8 @@ export async function POST(request: NextRequest) {
           if (refusal) return refusal;
         }
         await setBoostMode(on);
+        // Marche forcée relancée depuis le dashboard : ses 3 h partent de maintenant.
+        await resetBoostSince(on ? new Date() : null);
         return NextResponse.json({ success: true, action: "setBoost", on });
       }
 

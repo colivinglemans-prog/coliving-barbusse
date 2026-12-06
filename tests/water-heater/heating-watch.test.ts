@@ -10,8 +10,9 @@ import { PEAK_ABSENCE, SUBSCRIBED_KVA } from "@/lib/electrical-budget";
 import { dailyHeatingHours, thermoPowerW, type WaterHeaterLogEntry } from "@/lib/water-heater-log";
 
 describe("12 kVA : plus d'Absence aux heures de pic", () => {
-  it("l'Absence suit l'abonnement", () => {
-    expect(PEAK_ABSENCE).toBe((SUBSCRIBED_KVA as number) === 9);
+  it("abonnement de 12 kVA en vigueur : pas d'Absence aux pics", () => {
+    expect(SUBSCRIBED_KVA).toBe(12);
+    expect(PEAK_ABSENCE).toBe(false);
   });
 
   it("à 12 kVA, voyageurs présents à 19 h : Éco 55 °C sans Absence", () => {
@@ -38,9 +39,9 @@ describe("thermo complètement arrêté (heaterDead)", () => {
     expect(heaterDead(panne, { at: "2026-12-05T12:23:00Z", energy: 3019262 }, now)).toBe(true);
   });
 
-  it("compteur qui avance, ou eau chaude → non (seuls signes de reprise)", () => {
+  it("compteur qui avance → non (seul signe de reprise) ; eau chaude compteur figé → on ne sait pas", () => {
     expect(heaterDead(panne, { at: "2026-12-05T12:23:00Z", energy: 3018969 }, now)).toBe(false);
-    expect(heaterDead({ ...panne, middleTemperature: 52 }, { at: "2026-12-05T12:23:00Z", energy: 3019262 }, now)).toBe(false);
+    expect(heaterDead({ ...panne, middleTemperature: 52 }, { at: "2026-12-05T12:23:00Z", energy: 3019262 }, now)).toBeNull();
   });
 
   it("mesure trop récente, compteur absent, journal illisible ou sondes aberrantes → on ne sait pas", () => {
@@ -62,18 +63,19 @@ describe("PAC à l'arrêt à 12 kVA : l'Absence n'excuse plus rien", () => {
   const s = { heatPumpHours: 1799, middleTemperature: 12, bottomTemperature: 12.4, targetTemperature: 55, absenceActive: true };
 
   it("5/12 au soir, Absence posée au pic : la panne reste signalée (plus de faux retour à la normale)", () => {
-    expect(heatPumpStalled(s, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1799 }, now, true, false)).toBe(true);
+    expect(heatPumpStalled(s, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1799, middle: 12, bottom: 12.4, target: 55 }, now, true, false)).toBe(true);
   });
 
-  it("PAC morte, eau remontée par l'appoint : toujours à l'arrêt (le compteur d'appoint avance)", () => {
+  it("PAC morte, eau remontée par l'appoint : toujours à l'arrêt (au moins 2 h d'appoint)", () => {
     const hot = { ...s, middleTemperature: 55, absenceActive: false, electricHours: 1322 };
     expect(heatPumpStalled(hot, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1799, electricHours: 1319 }, now, false, false)).toBe(true);
+    expect(heatPumpStalled(hot, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1799, electricHours: 1321 }, now, false, false)).toBeNull();
     expect(heatPumpStalled(hot, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1799, electricHours: 1322 }, now, false, false)).toBeNull();
     expect(heatPumpStalled(hot, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1798, electricHours: 1319 }, now, false, false)).toBe(false);
   });
 
-  it("à 9 kVA, l'Absence excusait l'arrêt", () => {
-    expect(heatPumpStalled(s, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1799 }, now, true, true)).toBe(false);
+  it("à 9 kVA, l'Absence suspend la détection (on ne sait pas : rien ne se ferme)", () => {
+    expect(heatPumpStalled(s, { at: "2026-12-05T17:00:00Z", heatPumpHours: 1799 }, now, true, true)).toBeNull();
   });
 });
 

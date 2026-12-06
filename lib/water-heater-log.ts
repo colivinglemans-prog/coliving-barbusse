@@ -101,8 +101,12 @@ export function entryOlderThan(
   entries: readonly WaterHeaterLogEntry[],
   now: Date,
   ageMs: number,
+  has?: keyof WaterHeaterLogEntry,
 ): WaterHeaterLogEntry | null {
-  return entries.find((e) => now.getTime() - new Date(e.at).getTime() >= ageMs) ?? null;
+  return (
+    entries.find((e) => now.getTime() - new Date(e.at).getTime() >= ageMs && (has === undefined || e[has] != null)) ??
+    null
+  );
 }
 
 /** Une entrée par heure au plus quand rien n'a changé : `true` si celle-ci peut s'écrire. */
@@ -143,6 +147,20 @@ export async function trackBoostSince(active: boolean, now: Date, available = tr
   } catch (e) {
     console.error("[water-heater-log] boost-since:", e instanceof Error ? e.message : e);
     return null;
+  }
+}
+
+/**
+ * Repose la date (marche forcée relancée depuis le dashboard) ou l'efface (l'automation vient de
+ * couper le boost) : sans quoi un boost relancé après la coupure des 3 h héritait de l'ancienne
+ * date et était recoupé au passage suivant (relecture Fable du 06/12). Ne lève jamais.
+ */
+export async function resetBoostSince(now: Date | null): Promise<void> {
+  try {
+    if (now) await getRedis().set(BOOST_SINCE_KEY, now.toISOString(), { ex: 48 * 3600 });
+    else await getRedis().del(BOOST_SINCE_KEY);
+  } catch (e) {
+    console.error("[water-heater-log] boost-since:", e instanceof Error ? e.message : e);
   }
 }
 

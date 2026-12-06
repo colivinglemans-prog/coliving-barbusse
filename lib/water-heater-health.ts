@@ -72,7 +72,7 @@ export function waterHeaterIssues(
   if (status.mode !== expected.mode && !manualBoost) {
     issues.push({ id: "mode", message: `Mode divergent : attendu ${expected.mode}, constaté ${status.mode}.` });
   }
-  if (status.targetTemperature !== expected.targetTemperature) {
+  if (status.targetTemperature !== expected.targetTemperature && !manualBoost) {
     issues.push({
       id: "target",
       message: `Consigne divergente : attendue ${expected.targetTemperature}°C, constatée ${status.targetTemperature}°C.`,

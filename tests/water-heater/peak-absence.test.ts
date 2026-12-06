@@ -42,14 +42,20 @@ describe("PAC à l'arrêt", () => {
   const now = new Date("2026-11-09T12:00:00Z");
   const s = { heatPumpHours: 1678, middleTemperature: 30, bottomTemperature: 25, targetTemperature: 55, absenceActive: false };
 
-  it("compteur immobile depuis 2 h, eau froide, pas d'Absence : à l'arrêt", () => {
-    expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false)).toBe(true);
+  const coldBefore = { middle: 31, bottom: 26, target: 55 };
+  it("compteur immobile depuis 2 h, eau déjà froide il y a 2 h et encore maintenant : à l'arrêt", () => {
+    expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678, ...coldBefore }, now, false)).toBe(true);
   });
 
-  it("Absence à 9 kVA ou compteur qui avance : non ; 1 h seulement ou eau chaude sans appoint : on ne sait pas", () => {
+  it("PAC repartie après un repos sur une eau chaude (compteur pas encore avancé) : on ne sait pas", () => {
+    const hotBefore = { middle: 55, bottom: 54, target: 55 };
+    expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678, ...hotBefore }, now, false)).toBeNull();
+  });
+
+  it("compteur qui avance : non ; Absence à 9 kVA, 1 h seulement ou eau chaude sans appoint : on ne sait pas", () => {
     expect(heatPumpStalled(s, { at: "2026-11-09T11:00:00Z", heatPumpHours: 1678 }, now, false)).toBeNull();
-    expect(heatPumpStalled({ ...s, absenceActive: true }, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false, true)).toBe(false);
-    expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, true, true)).toBe(false);
+    expect(heatPumpStalled({ ...s, absenceActive: true }, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false, true)).toBeNull();
+    expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, true, true)).toBeNull();
     expect(heatPumpStalled({ ...s, middleTemperature: 52 }, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1678 }, now, false)).toBeNull();
     expect(heatPumpStalled(s, { at: "2026-11-09T10:00:00Z", heatPumpHours: 1677 }, now, false)).toBe(false);
   });

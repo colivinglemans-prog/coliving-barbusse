@@ -161,3 +161,13 @@ export async function reportCronRun(
     recoveredBody: "Le dernier passage a réussi.",
   });
 }
+
+/** Les constats déjà confirmés d'une alerte (vide si fermée ou Redis illisible). Ne lève jamais. */
+export async function confirmedIds(scope: string): Promise<Set<string>> {
+  try {
+    const state = await getJson<AlertState>(redisKey("alert", scope));
+    return new Set(state && state.open ? Object.keys(state.failing) : []);
+  } catch {
+    return new Set();
+  }
+}

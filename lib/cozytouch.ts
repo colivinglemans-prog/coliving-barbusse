@@ -515,39 +515,55 @@ export function waterTemperature(
 
 /**
  * PAC à l'arrêt : compteur d'heures immobile depuis une mesure vieille d'au moins **2 h** (le
- * compteur remonte des heures entières), et soit l'eau à plus de 5 °C sous la consigne, soit le
- * compteur d'appoint qui avance (l'appoint compense une PAC morte et remonte l'eau : sans ce
- * second signe, l'alerte se fermait à tort chaque fois que l'eau était chaude).
+ * compteur remonte des heures entières), et soit l'eau à plus de 10 °C sous la consigne **déjà à
+ * cette mesure et encore maintenant** (une PAC qui vient de repartir après un repos sur une eau
+ * chaude n'a pas encore fait avancer son compteur : relecture Fable du 06/12), soit **au moins
+ * deux heures d'appoint** dans l'intervalle (l'appoint compense une PAC morte et remonte l'eau ;
+ * deux heures, pour qu'un démarrage simultané PAC + appoint ne suffise pas).
  *
  * Trois réponses : `true` (à l'arrêt), `false` (**le compteur de la PAC a avancé** : seul signe
- * de reprise), `null` (on ne sait pas : données absentes, mesure trop récente, ou PAC au repos
- * sur une eau chaude sans appoint). Sur `null`, l'appelant ne touche pas à l'état de l'alerte.
+ * de reprise), `null` (on ne sait pas : données absentes, mesure trop récente, Absence à 9 kVA,
+ * ou PAC au repos). Sur `null`, l'appelant reconduit un constat déjà ouvert sans en ouvrir.
  *
  * À 9 kVA seulement (`absenceExcuses`, défaut `PEAK_ABSENCE`), une Absence dans l'intervalle
  * excuse l'arrêt. À 12 kVA, plus d'excuse : c'est cette exception qui avait remis le décompte à
  * zéro à chaque pic et fait annoncer un « retour à la normale » le 6/12 à 5 h, ballon toujours
  * arrêté.
  */
-export const PAC_STALL = { afterMs: 2 * 60 * 60 * 1000, gapC: 5 } as const;
+// 10 °C (5 jusqu'au 06/12/2026) : rejouée sur 30 jours de journal, la règle à 5 °C alertait sur des
+// eaux à 48-49 °C pour une consigne de 55 °C ; à 10 °C, il reste les 5 vraies pannes ou coupures.
+export const PAC_STALL = { afterMs: 2 * 60 * 60 * 1000, gapC: 10 } as const;
 
 export function heatPumpStalled(
   status: Pick<
     CozytouchWaterHeaterStatus,
     "heatPumpHours" | "electricHours" | "middleTemperature" | "bottomTemperature" | "targetTemperature" | "absenceActive"
   >,
-  earlier: { at: string; heatPumpHours?: number; electricHours?: number } | null,
+  earlier: {
+    at: string;
+    heatPumpHours?: number;
+    electricHours?: number;
+    middle?: number;
+    bottom?: number;
+    target?: number;
+  } | null,
   now: Date,
   absenceSince: boolean,
   absenceExcuses: boolean = PEAK_ABSENCE,
 ): boolean | null {
-  if (absenceExcuses && (status.absenceActive || absenceSince)) return false;
+  if (absenceExcuses && (status.absenceActive || absenceSince)) return null;
   if (!earlier || earlier.heatPumpHours == null || status.heatPumpHours == null) return null;
   if (now.getTime() - new Date(earlier.at).getTime() < PAC_STALL.afterMs) return null;
-  if (status.heatPumpHours !== earlier.heatPumpHours) return false;
+  if (status.heatPumpHours > earlier.heatPumpHours) return false;
+  if (status.heatPumpHours < earlier.heatPumpHours) return null; // compteur aberrant
   const water = waterTemperature(status);
-  if (water !== undefined && water < status.targetTemperature - PAC_STALL.gapC) return true;
+  const waterBefore =
+    earlier.bottom != null ? waterTemperature({ middleTemperature: earlier.middle, bottomTemperature: earlier.bottom }) : undefined;
+  const coldBefore = waterBefore !== undefined && waterBefore < (earlier.target ?? status.targetTemperature) - PAC_STALL.gapC;
+  const coldNow = water !== undefined && water < status.targetTemperature - PAC_STALL.gapC;
+  if (coldNow && coldBefore) return true;
   const electricRan =
-    status.electricHours != null && earlier.electricHours != null && status.electricHours > earlier.electricHours;
+    status.electricHours != null && earlier.electricHours != null && status.electricHours - earlier.electricHours >= 2;
   return electricRan ? true : null;
 }
 
@@ -558,9 +574,11 @@ export function heatPumpStalled(
  * Eau sous 30 °C = jamais un ballon qui a fini sa chauffe.
  *
  * Les voyageurs ne décident que de la gravité (route) : un départ ne doit pas fermer l'alerte d'un
- * thermo toujours mort. `null` = on ne sait pas (données absentes, mesure trop récente).
+ * thermo toujours mort. `false` **seulement si le compteur d'énergie avance** (seul signe de
+ * reprise : une sonde qui oscille autour de 30 °C ne ferme rien) ; `null` = on ne sait pas
+ * (données absentes, mesure trop récente, eau tiède compteur figé). Tolérance : 10 Wh par heure.
  */
-export const HEATER_DEAD = { afterMs: 60 * 60 * 1000, belowC: 30, toleranceWh: 10 } as const;
+export const HEATER_DEAD = { afterMs: 60 * 60 * 1000, belowC: 30, toleranceWhPerHour: 10 } as const;
 
 export function heaterDead(
   status: Pick<CozytouchWaterHeaterStatus, "energyConsumption" | "middleTemperature" | "bottomTemperature">,
@@ -568,11 +586,12 @@ export function heaterDead(
   now: Date,
 ): boolean | null {
   if (!earlier || earlier.energy == null || status.energyConsumption == null) return null;
-  if (now.getTime() - new Date(earlier.at).getTime() < HEATER_DEAD.afterMs) return null;
-  if (status.energyConsumption - earlier.energy > HEATER_DEAD.toleranceWh) return false;
+  const elapsedMs = now.getTime() - new Date(earlier.at).getTime();
+  if (elapsedMs < HEATER_DEAD.afterMs) return null;
+  const toleranceWh = (HEATER_DEAD.toleranceWhPerHour * elapsedMs) / 3_600_000;
+  if (status.energyConsumption - earlier.energy > toleranceWh) return false;
   const water = waterTemperature(status);
-  if (water === undefined) return null;
-  return water < HEATER_DEAD.belowC;
+  return water !== undefined && water < HEATER_DEAD.belowC ? true : null;
 }
 
 /**

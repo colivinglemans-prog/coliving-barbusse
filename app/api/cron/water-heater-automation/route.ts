@@ -21,7 +21,7 @@ import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
 import { beat } from "@/lib/heartbeat";
 import { applyWaterHeaterCommands } from "@/lib/water-heater-commands";
-import { reportAlerts, reportCronRun } from "@/lib/alert-memory";
+import { confirmedIds, reportAlerts, reportCronRun } from "@/lib/alert-memory";
 import { todayParis, nowParis, tomorrowParis } from "@sejour/socle/lib/time";
 import { freshLoad, readHeatingLoad, recordLoadDay } from "@/lib/heating-state";
 import {
@@ -32,8 +32,10 @@ import {
   logEntry,
   readWaterHeaterLog,
   thermoPowerW,
+  resetBoostSince,
   trackBoostSince,
 } from "@/lib/water-heater-log";
+import { heatingFindings } from "@/lib/water-heater-heating";
 
 /**
  * Pilotage du ballon thermo, toutes les 15 min (cron-job.org).
@@ -115,14 +117,17 @@ export async function GET(request: NextRequest) {
     }
     const guests = countGuests(bookings, today, hour);
     const { profile, peak, ...settings } = getExpectedSettings(guests, hour, paris.getMinutes());
-    const earlier = entryOlderThan(log, now, PAC_STALL.afterMs);
+    const earlier = entryOlderThan(log, now, PAC_STALL.afterMs, "heatPumpHours");
     const stalled = heatPumpStalled(status, earlier, now, absenceSince(log, earlier?.at));
-    const dead = heaterDead(status, entryOlderThan(log, now, HEATER_DEAD.afterMs), now);
+    const dead = heaterDead(status, entryOlderThan(log, now, HEATER_DEAD.afterMs, "energy"), now);
 
     // Marche forcée lancée à la main sur une eau froide : ni le boost ni le mode ne sont touchés.
     const boostSince = await trackBoostSince(status.boostActive, now, status.isAvailable);
     const manualBoost = keepManualBoost(status, boostSince, now);
-    const target = manualBoost ? { ...settings, boost: true, mode: status.mode } : settings;
+    // Consigne comprise : le boost peut changer la consigne remontée (comportement non vérifié).
+    const target = manualBoost
+      ? { ...settings, boost: true, mode: status.mode, targetTemperature: status.targetTemperature }
+      : settings;
 
     // Ordre voulu, une commande par `try`, Absence toujours tentée en dernier
     // (`lib/water-heater-commands.ts`).
@@ -133,6 +138,8 @@ export async function GET(request: NextRequest) {
       setAbsenceMode,
     });
     const journal = [...applied, ...failures.map((f) => `ÉCHEC ${f.label}`)];
+    // Boost coupé : la prochaine marche forcée repartira avec ses 3 h.
+    if (applied.includes("boost on → off")) await resetBoostSince(null);
 
     // Charge du jour : radiateurs (estimés il y a moins de 20 min) + thermo, pour calibrer le
     // délestage (`recordLoadDay`, `lib/heating-state.ts`). Le thermo est mesuré par son compteur
@@ -143,39 +150,23 @@ export async function GET(request: NextRequest) {
       await recordLoadDay(today, { totalW: radiators.totalW + thermoW }, now);
     }
 
-    // Chauffe : thermo arrêté (5 avec des voyageurs : douches froides ; 3 maison vide) et PAC à
-    // l'arrêt (4 / 3). Règle commune : deux passages de suite, une seule fois, retour en 1.
-    // Une détection qui ne sait pas (`null` : capteur absent, journal illisible, PAC au repos sur
-    // une eau chaude) ne touche pas à l'état : sans quoi un trou de mesure enverrait un faux
-    // « la chauffe a repris » (le 6/12 à 5 h). Le retour exige les deux à `false`.
-    const water = waterTemperature(status) ?? "?";
-    const heatingKnown = dead === true || stalled === true || (dead === false && stalled === false);
-    if (heatingKnown) await reportAlerts(
-      "water-heater-heating",
-      [
-        ...(dead === true
-          ? [{
-              id: "dead",
-              priority: (guests > 0 ? 5 : 3) as 3 | 5,
-              line: `Le thermo ne chauffe plus du tout : eau à ${water}°C, aucune consommation depuis plus d'une heure, ${guests} voyageur(s) dans la maison. Lancer la marche forcée (dashboard ou appli Cozytouch) et regarder l'écran du ballon (code d'erreur ?).`,
-            }]
-          : []),
-        ...(stalled === true
-          ? [{
-              id: "pac-stalled",
-              priority: (guests > 0 ? 4 : 3) as 3 | 4,
-              line: `PAC à l'arrêt depuis au moins deux heures : eau à ${water}°C pour une consigne de ${status.targetTemperature}°C. L'appoint chauffe seul (coût ×3), s'il chauffe. Regarder l'écran du ballon (code d'erreur ?) et les entrées d'air.`,
-            }]
-          : []),
-      ],
-      sendWaterHeaterAlert,
-      {
-        title: (c) => (c.some((a) => a.id === "dead") ? "Ballon arrêté : plus d'eau chaude" : "Ballon : PAC à l'arrêt"),
-        intro: `Constaté à deux passages de suite (${guests} personne(s)).`,
-        recoveredTitle: "Ballon : la chauffe a repris",
-        recoveredBody: "Le compteur de la PAC avance de nouveau et le thermo consomme : la chauffe a repris.",
-      },
-    ).catch((e) => console.error("[water-heater-automation] alerte chauffe:", e instanceof Error ? e.message : e));
+    // Chauffe : thermo arrêté et PAC à l'arrêt (`heatingFindings`, `lib/water-heater-heating.ts`).
+    // Règle commune : deux passages de suite, une seule fois, retour en 1. Une détection qui ne
+    // sait pas reconduit un constat ouvert sans en ouvrir : pas de faux « la chauffe a repris ».
+    const findings = heatingFindings({
+      dead,
+      stalled,
+      open: await confirmedIds("water-heater-heating"),
+      guests,
+      water: waterTemperature(status),
+      target: status.targetTemperature,
+    });
+    await reportAlerts("water-heater-heating", findings, sendWaterHeaterAlert, {
+      title: (c) => (c.some((x) => x.id === "dead") ? "Ballon arrêté : plus d'eau chaude" : "Ballon : PAC à l'arrêt"),
+      intro: `Constaté à deux passages de suite (${guests} personne(s)).`,
+      recoveredTitle: "Ballon : la chauffe a repris",
+      recoveredBody: "Le compteur de la PAC avance de nouveau : la chauffe a repris.",
+    }).catch((e) => console.error("[water-heater-automation] alerte chauffe:", e instanceof Error ? e.message : e));
 
     if (journal.length > 0 || (await claimHourlyLogSlot())) {
       await appendWaterHeaterLog(logEntry(now, guests, profile, peak, status, journal));
