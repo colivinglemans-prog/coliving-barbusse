@@ -198,6 +198,7 @@ export default async function Home({
       longitude: PROPERTY_INFO.geo.longitude,
     },
     numberOfRooms: PROPERTY_INFO.bedrooms,
+    numberOfBathroomsTotal: PROPERTY_INFO.showerRooms,
     telephone: PROPERTY_INFO.contact.phone,
     // Heures annoncées par le site et `llms.txt` (« à partir de 17h », « avant 11h »).
     checkinTime: hour(STANDARD_HOURS.arrival),

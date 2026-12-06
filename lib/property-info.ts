@@ -23,6 +23,11 @@ export const PROPERTY_INFO = {
     es: "antes de las 11:00",
   },
   maxGuests: 20,
+  /**
+   * Salles de douche privatives, une par chambre (`llms.txt`). Les 4 WC séparés ne sont pas des
+   * salles de bains. Lu par le JSON-LD (`numberOfBathroomsTotal`).
+   */
+  showerRooms: 9,
   /** Surface habitable annoncée (`llms.txt` : « maison entière de 215 m² »), lue par le JSON-LD. */
   areaM2: 215,
   /**
