@@ -63,3 +63,35 @@ describe("constats de chauffe : séquence du 5-6/12/2026", () => {
     expect(heatingFindings({ dead: null, stalled: true, open: new Set(), guests: 16, water: 55, target: 55 })[0].priority).toBe(3);
   });
 });
+
+describe("température extérieure et code d'erreur", () => {
+  const base = { dead: null as Verdict, stalled: true as Verdict, open: new Set<string>(), guests: 16, water: 13, target: 55 };
+  const pac = (outdoorC: number | null, over: Partial<typeof base> = {}) =>
+    heatingFindings({ ...base, ...over, outdoorC }).find((f) => f.id === "pac-stalled")!;
+
+  it("sous 8 °C : arrêt probablement normal, priorité 3", () => {
+    expect(pac(2.6).priority).toBe(3);
+    expect(pac(2.6).line).toContain("probablement normal");
+  });
+
+  it("10 °C ou plus : vraie panne probable, priorité 4 même maison vide", () => {
+    expect(pac(12, { guests: 0, water: 55 }).priority).toBe(4);
+    expect(pac(12).line).toContain("vraie panne probable");
+  });
+
+  it("entre 8 et 10 °C ou inconnue : règle de l'eau froide", () => {
+    expect(pac(9).priority).toBe(4);
+    expect(pac(null, { water: 55 }).priority).toBe(3);
+  });
+
+  it("code d'erreur : 255 rien, autre code signalé, absent reconduit seulement s'il est ouvert", () => {
+    const err = (error: { code: number; minor?: number; family?: string } | undefined, open = new Set<string>()) =>
+      heatingFindings({ ...base, stalled: false, open, outdoorC: null, error }).map((f) => f.id);
+    expect(err({ code: 255, minor: 255, family: "W" })).toEqual([]);
+    expect(err({ code: 3, minor: 255, family: "W" })).toEqual(["error"]);
+    expect(err(undefined)).toEqual([]);
+    expect(err(undefined, new Set(["error"]))).toEqual(["error"]);
+    const line = heatingFindings({ ...base, stalled: false, outdoorC: null, error: { code: 3, minor: 2, family: "W" } })[0].line;
+    expect(line).toContain("W3.2");
+  });
+});

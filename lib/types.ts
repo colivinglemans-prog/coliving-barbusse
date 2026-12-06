@@ -117,4 +117,6 @@ export interface CozytouchWaterHeaterStatus {
   electricHours?: number;
   isAvailable: boolean;
   energyConsumption?: number;
+  /** Code d'erreur du ballon (`modbuslink:DHWErrorState`), 255 = aucune erreur. */
+  error?: { code: number; minor?: number; family?: string; type?: number };
 }

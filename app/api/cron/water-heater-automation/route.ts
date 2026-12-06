@@ -36,6 +36,7 @@ import {
   trackBoostSince,
 } from "@/lib/water-heater-log";
 import { heatingFindings } from "@/lib/water-heater-heating";
+import { getOutdoorTemperature } from "@/lib/weather";
 
 /**
  * Pilotage du ballon thermo, toutes les 15 min (cron-job.org).
@@ -153,19 +154,29 @@ export async function GET(request: NextRequest) {
     // Chauffe : thermo arrêté et PAC à l'arrêt (`heatingFindings`, `lib/water-heater-heating.ts`).
     // Règle commune : deux passages de suite, une seule fois, retour en 1. Une détection qui ne
     // sait pas reconduit un constat ouvert sans en ouvrir : pas de faux « la chauffe a repris ».
+    const open = await confirmedIds("water-heater-heating");
     const findings = heatingFindings({
       dead,
       stalled,
-      open: await confirmedIds("water-heater-heating"),
+      open,
       guests,
       water: waterTemperature(status),
       target: status.targetTemperature,
+      // L'extérieur ne sert qu'à qualifier un arrêt de la PAC (en cours ou déjà signalé, pour
+      // que la gravité ne change pas d'un passage à l'autre) : pas d'appel sinon.
+      outdoorC: stalled === true || open.has("pac-stalled") ? await getOutdoorTemperature() : null,
+      error: status.error,
     });
     await reportAlerts("water-heater-heating", findings, sendWaterHeaterAlert, {
-      title: (c) => (c.some((x) => x.id === "dead") ? "Ballon arrêté : plus d'eau chaude" : "Ballon : PAC à l'arrêt"),
+      title: (c) =>
+        c.some((x) => x.id === "dead")
+          ? "Ballon arrêté : plus d'eau chaude"
+          : c.some((x) => x.id === "error")
+            ? "Ballon : code d'erreur"
+            : "Ballon : PAC à l'arrêt",
       intro: `Constaté à deux passages de suite (${guests} personne(s)).`,
-      recoveredTitle: "Ballon : la chauffe a repris",
-      recoveredBody: "Le compteur de la PAC avance de nouveau : la chauffe a repris.",
+      recoveredTitle: "Ballon : retour à la normale",
+      recoveredBody: "Plus aucun constat : le compteur de la PAC avance de nouveau et le ballon ne signale plus d'erreur.",
     }).catch((e) => console.error("[water-heater-automation] alerte chauffe:", e instanceof Error ? e.message : e));
 
     if (journal.length > 0 || (await claimHourlyLogSlot())) {

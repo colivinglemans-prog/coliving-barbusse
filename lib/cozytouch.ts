@@ -331,6 +331,9 @@ export async function getWaterHeaterStatus(): Promise<CozytouchWaterHeaterStatus
   // Type exact non documenté (nombre ou chaîne selon les firmwares) : converti, ou ignoré.
   const heatPumpHours = toNumber(findState<unknown>(states, "modbuslink:HeatPumpOperatingTimeState"));
   const electricHours = toNumber(findState<unknown>(states, "modbuslink:ElectricBoosterOperatingTimeState"));
+  // Code d'erreur (lu le 06/12/2026 : {"code":255,"minor":255,"family":"W","type":4}, 255 = aucune erreur).
+  const rawError = findState<unknown>(states, "modbuslink:DHWErrorState");
+  const error = parseDhwError(rawError);
 
   // Energy consumption from sensor
   let energyConsumption: number | undefined;
@@ -360,8 +363,34 @@ export async function getWaterHeaterStatus(): Promise<CozytouchWaterHeaterStatus
     electricHours,
     isAvailable: states.length > 0,
     energyConsumption: energyConsumption != null ? Math.round(energyConsumption) : undefined,
+    error,
   };
 }
+
+/** `modbuslink:DHWErrorState` → objet lisible, ou `undefined` s'il est absent ou illisible. */
+export function parseDhwError(raw: unknown): CozytouchWaterHeaterStatus["error"] {
+  let v = raw;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  const code = toNumber(o.code);
+  if (code == null) return undefined;
+  return {
+    code,
+    minor: toNumber(o.minor),
+    family: typeof o.family === "string" ? o.family : undefined,
+    type: toNumber(o.type),
+  };
+}
+
+/** Code 255 = aucune erreur (relevé le 06/12/2026, ballon en service). */
+export const DHW_NO_ERROR = 255;
 
 // ─── Commands ───────────────────────────────────────────────
 
