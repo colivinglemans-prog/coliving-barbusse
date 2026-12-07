@@ -161,3 +161,11 @@ function nextDay(d: string): string {
   x.setUTCDate(x.getUTCDate() + 1);
   return x.toISOString().slice(0, 10);
 }
+
+describe("promotion de test décembre 2026 (décision du 2026-12-07)", () => {
+  it("baisse les nuits de semaine du creux et laisse les week-ends au moteur", () => {
+    for (const d of ["2026-12-10", "2026-12-13", "2026-12-16", "2026-12-20", "2026-12-22"]) expect(overrideOn(d)?.price, d).toBe(345);
+    expect(overrideOn("2026-12-17")?.price).toBe(355);
+    for (const d of ["2026-12-09", "2026-12-11", "2026-12-12", "2026-12-18", "2026-12-19", "2026-12-23"]) expect(overrideOn(d), d).toBeNull();
+  });
+});

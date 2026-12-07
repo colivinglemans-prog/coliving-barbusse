@@ -28,7 +28,17 @@ export interface PriceOverride {
   markdown?: MarkdownRule;
 }
 
+/** Promotion de test sur les nuits de semaine du creux de décembre (exploitant, 2026-12-07). */
+const PROMO_DEC_2026 =
+  "Promotion de test décembre 2026 : nuits de semaine du creux 9-22/12 au niveau de Beyond (~345 €), " +
+  "week-ends laissés au moteur (décision du 2026-12-07)";
+
 export const PRICE_OVERRIDES: readonly PriceOverride[] = [
+  // Promotion de test (2026-12-07) : chaque baisse reste sous les 25 % de la quarantaine.
+  { id: "promo-dec-2026-a", label: "Promo décembre", from: "2026-12-10", to: "2026-12-10", price: 345, minStay: 2, reason: PROMO_DEC_2026 },
+  { id: "promo-dec-2026-b", label: "Promo décembre", from: "2026-12-13", to: "2026-12-16", price: 345, minStay: 2, reason: PROMO_DEC_2026 },
+  { id: "promo-dec-2026-c", label: "Promo décembre", from: "2026-12-17", to: "2026-12-17", price: 355, minStay: 2, reason: PROMO_DEC_2026 },
+  { id: "promo-dec-2026-d", label: "Promo décembre", from: "2026-12-20", to: "2026-12-22", price: 345, minStay: 2, reason: PROMO_DEC_2026 },
   {
     id: "24h-moto-2027",
     label: "24H Moto",
