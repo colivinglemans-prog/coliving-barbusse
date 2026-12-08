@@ -61,6 +61,8 @@ export default function HeatingPage() {
   const role = actualRole === "admin" && viewAsViewer ? "viewer" : actualRole;
   const [data, setData] = useState<HeatingData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Réglage temporaire posé ou annulé en partie : une information, pas une erreur. */
+  const [notice, setNotice] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<{
     unassigned: { did: string; alias: string; mac: string; isOnline: boolean }[];
     missing: { did: string; name: string; zone: string }[];
@@ -190,27 +192,64 @@ export default function HeatingPage() {
     handleSetMode({}, mode);
   }
 
-  /** Pose (`{ mode, hours }`) ou annule (`null`) l'override temporaire d'un radiateur. */
-  async function handleSetOverride(did: string, override: { mode: string; hours: number } | null) {
+  /**
+   * Pose ou annule (`body` à `null`) un réglage temporaire sur un radiateur ou une zone :
+   * `override` (mode, `{ mode, hours }`) ou `setpoint-boost` (consigne confort, `{ temp, hours }`).
+   */
+  async function handleTimed(
+    kind: "override" | "setpoint-boost",
+    target: { deviceId: string } | { zoneId: string },
+    body: Record<string, unknown> | null,
+  ) {
     setLoading(true);
+    setNotice(null);
     try {
-      const res = override
-        ? await fetch("/api/dashboard/heating/override", {
+      const query = "deviceId" in target ? `deviceId=${encodeURIComponent(target.deviceId)}` : `zoneId=${encodeURIComponent(target.zoneId)}`;
+      const res = body
+        ? await fetch(`/api/dashboard/heating/${kind}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ deviceId: did, ...override }),
+            body: JSON.stringify({ ...target, ...body }),
           })
-        : await fetch(`/api/dashboard/heating/override?deviceId=${encodeURIComponent(did)}`, { method: "DELETE" });
-      if (!res.ok) {
-        const json = await res.json();
-        throw new Error(json.error ?? "Erreur");
+        : await fetch(`/api/dashboard/heating/${kind}?${query}`, { method: "DELETE" });
+      // Une erreur Vercel (page HTML) n'est pas du JSON : « Erreur » plutôt qu'un message d'analyse.
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Erreur");
+      setError(null);
+      // Pose ou annulation partielle : le dire plutôt que laisser croire que toute la zone a suivi.
+      const notes: string[] = [];
+      if (json.skippedLocked?.length) notes.push(`verrouillés en hors-gel, laissés de côté : ${json.skippedLocked.join(", ")}`);
+      if (json.skippedNotHigher?.length) notes.push(`déjà à cette consigne ou plus haut, laissés de côté : ${json.skippedNotHigher.join(", ")}`);
+      if (json.refused?.length) {
+        notes.push(
+          body
+            ? `refusé par le radiateur pour l'instant, reposé automatiquement dans le quart d'heure : ${json.refused.join(", ")}`
+            : `consigne habituelle refusée par le radiateur pour l'instant, remise automatiquement dans le quart d'heure : ${json.refused.join(", ")}`,
+        );
       }
+      setNotice(notes.length > 0 ? `${body ? "Réglage posé" : "Réglage annulé"} ; ${notes.join(" ; ")}.` : null);
       setTimeout(fetchData, 1500);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur lors du forçage");
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleSetOverride(did: string, override: { mode: string; hours: number } | null) {
+    return handleTimed("override", { deviceId: did }, override);
+  }
+
+  function handleSetZoneOverride(zoneId: string, override: { mode: string; hours: number } | null) {
+    return handleTimed("override", { zoneId }, override);
+  }
+
+  function handleSetBoost(did: string, boost: { temp: number; hours: number } | null) {
+    return handleTimed("setpoint-boost", { deviceId: did }, boost);
+  }
+
+  function handleSetZoneBoost(zoneId: string, boost: { temp: number; hours: number } | null) {
+    return handleTimed("setpoint-boost", { zoneId }, boost);
   }
 
   async function handleToggleLock(did: string, lock: boolean) {
@@ -352,6 +391,14 @@ export default function HeatingPage() {
         {error && (
           <div className="mb-6 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
             {error}
+          </div>
+        )}
+        {notice && (
+          <div className="mb-6 flex items-start justify-between gap-3 rounded-xl bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-800">
+            <span>{notice}</span>
+            <button onClick={() => setNotice(null)} className="text-xs underline hover:text-blue-950">
+              Fermer
+            </button>
           </div>
         )}
 
@@ -637,6 +684,10 @@ export default function HeatingPage() {
               presenceSince={presenceSince}
               onToggleLock={handleToggleLock}
               onSetOverride={handleSetOverride}
+              onSetZoneOverride={handleSetZoneOverride}
+              onSetBoost={handleSetBoost}
+              onSetZoneBoost={handleSetZoneBoost}
+              summerMode={data?.summerMode}
             />
           ))}
         </div>

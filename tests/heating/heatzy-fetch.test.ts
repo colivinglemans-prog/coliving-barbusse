@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/redis", () => ({ getRedis: () => ({}) }));
+vi.mock("@/lib/redis", () => ({ getRedis: () => ({}), redisKey: (...parts: string[]) => ["barbusse", ...parts].join(":") }));
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[] = [];

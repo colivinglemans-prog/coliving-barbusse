@@ -1,10 +1,12 @@
 import { activeOverrides } from "@/lib/heating-overrides";
+import { zoneWithBoost } from "@/lib/heating-boosts";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCronAuth } from "@sejour/socle/lib/cron-auth";
 import {
   getFullZoneConfig,
   getLockedDevices,
   getOverrides,
+  getBoosts,
   setDeviceMode,
   setDeviceTemperatures,
   getDeviceStatus,
@@ -51,15 +53,20 @@ export async function GET(request: NextRequest) {
     const currentHour = paris.getHours();
     const minute = paris.getMinutes();
 
-    const [activeBookings, lockedDevices, shedState, allOverrides] = await Promise.all([
+    const [activeBookings, lockedDevices, shedState, allOverrides, allBoosts] = await Promise.all([
       withStayHours(getActiveBookings()),
       getLockedDevices(),
       readShedState(),
       getOverrides(),
+      getBoosts(),
     ]);
     // Overrides en cours (`lib/heating-overrides.ts`) : ignorés comme les verrouillés. Un
     // override échu est levé par `heating-automation`, pas ici : le reset reprend le radiateur.
     const overrides = activeOverrides(allOverrides, new Date());
+    // Consignes temporaires en cours (`lib/heating-boosts.ts`) : elles valent consigne de la zone
+    // pour leur radiateur, le reset les repose au lieu de les ramener. Les échues sont levées par
+    // `heating-automation`.
+    const boosts = activeOverrides(allBoosts, new Date());
     // Zones délestées par `heating-automation` ce quart d'heure : le reset ne les rallume pas.
     const shedZones = new Set(activeShedZones(shedState, new Date()));
 
@@ -92,20 +99,23 @@ export async function GET(request: NextRequest) {
           // Set mode
           await setDeviceMode(device.did, targetMode);
 
-          // Reset temperatures
-          if (zone.cftTemp && zone.ecoTemp) {
+          // Reset temperatures (consigne temporaire comprise)
+          const temps = zoneWithBoost(zone, boosts[device.did]);
+          if (temps.cftTemp && temps.ecoTemp) {
             if (isOccupied) {
               // Occupé, ou jour d'arrivée après 12 h : on ne remet les consignes que si
-              // elles ont été montées.
+              // elles ont été montées, ou si une consigne temporaire n'est pas (plus) appliquée.
               try {
                 const status = await getDeviceStatus(device.did);
                 const actualCft = status.cft_temp as number | undefined;
                 const actualEco = status.eco_temp as number | undefined;
+                const boost = boosts[device.did];
                 if (
-                  (actualCft !== undefined && actualCft > zone.cftTemp) ||
-                  (actualEco !== undefined && actualEco > zone.ecoTemp)
+                  (actualCft !== undefined && actualCft > temps.cftTemp) ||
+                  (actualEco !== undefined && actualEco > temps.ecoTemp) ||
+                  (boost !== undefined && actualCft !== temps.cftTemp)
                 ) {
-                  await setDeviceTemperatures(device.did, zone.cftTemp, zone.ecoTemp);
+                  await setDeviceTemperatures(device.did, temps.cftTemp, temps.ecoTemp);
                   actions.push(`${device.name}: ${targetMode} (temp reset)`);
                 } else {
                   actions.push(`${device.name}: ${targetMode}`);
@@ -115,7 +125,7 @@ export async function GET(request: NextRequest) {
               }
             } else {
               // Not occupied: always reset
-              await setDeviceTemperatures(device.did, zone.cftTemp, zone.ecoTemp);
+              await setDeviceTemperatures(device.did, temps.cftTemp, temps.ecoTemp);
               actions.push(`${device.name}: ${targetMode} (temp reset)`);
             }
           } else {

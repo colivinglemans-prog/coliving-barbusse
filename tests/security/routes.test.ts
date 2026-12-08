@@ -130,6 +130,7 @@ describe("chauffage : réglages d'installation admin seulement", () => {
     "pilot-lock": () => import("@/app/api/dashboard/heating/pilot-lock/route"),
     lock: () => import("@/app/api/dashboard/heating/lock/route"),
     override: () => import("@/app/api/dashboard/heating/override/route"),
+    "setpoint-boost": () => import("@/app/api/dashboard/heating/setpoint-boost/route"),
     scan: () => import("@/app/api/dashboard/heating/scan/route"),
   };
 
@@ -140,6 +141,8 @@ describe("chauffage : réglages d'installation admin seulement", () => {
     ["lock", "POST"],
     ["override", "POST"],
     ["override", "DELETE"],
+    ["setpoint-boost", "POST"],
+    ["setpoint-boost", "DELETE"],
     ["scan", "GET"],
   ])("viewer refusé sur %s %s", async (route, method) => {
     const { createToken } = await import("@/lib/auth");

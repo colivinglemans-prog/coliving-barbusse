@@ -1,13 +1,16 @@
 import type { HeatzyMode, HeatzyZoneConfig } from "./types";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { getRedis } from "./redis";
+import { getRedis, redisKey } from "./redis";
 import type { RadiatorReading } from "./radiator-load";
 import { parseOverride, type HeatingOverride } from "./heating-overrides";
+import { parseBoost, type SetpointBoost } from "./heating-boosts";
 
 const LOCKS_KEY = "heatzy:locked-devices";
 const LOCK_UNTIL_KEY = "heatzy:locked-until";
 const OVERRIDE_KEY = "heatzy:override";
+/** Consignes temporaires (`lib/heating-boosts.ts`), clé neuve donc préfixée : `barbusse:heatzy:setpoint-boost`. */
+const BOOST_KEY = redisKey("heatzy", "setpoint-boost");
 const EXTRAS_KEY = "heatzy:extra-devices";
 const SUMMER_MODE_KEY = "heatzy:summer-mode";
 
@@ -354,6 +357,34 @@ export async function setOverride(did: string, override: HeatingOverride): Promi
 
 export async function clearOverride(did: string): Promise<void> {
   await getRedis().hdel(OVERRIDE_KEY, did);
+}
+
+/**
+ * Consignes temporaires (`lib/heating-boosts.ts`), hachage radiateur → `{ cftTemp, until, setAt }`.
+ * Lecture qui ne lève jamais : Redis injoignable ⇒ aucune, les consignes de la zone reprennent.
+ * Échues comprises : c'est à l'appelant de trier.
+ */
+export async function getBoosts(): Promise<Record<string, SetpointBoost>> {
+  try {
+    const value = await getRedis().hgetall<Record<string, unknown>>(BOOST_KEY);
+    const out: Record<string, SetpointBoost> = {};
+    for (const [did, raw] of Object.entries(value ?? {})) {
+      const b = parseBoost(raw);
+      if (b) out[did] = b;
+    }
+    return out;
+  } catch (e) {
+    console.error("getBoosts Redis error:", e);
+    return {};
+  }
+}
+
+export async function setBoost(did: string, boost: SetpointBoost): Promise<void> {
+  await getRedis().hset(BOOST_KEY, { [did]: JSON.stringify(boost) });
+}
+
+export async function clearBoost(did: string): Promise<void> {
+  await getRedis().hdel(BOOST_KEY, did);
 }
 
 export async function getSummerMode(): Promise<boolean> {

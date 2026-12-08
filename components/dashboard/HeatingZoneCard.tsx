@@ -3,6 +3,7 @@
 import type { HeatzyDevice } from "@/lib/types";
 import HeatingDeviceCard from "./HeatingDeviceCard";
 import type { TempTrend } from "./HeatingDeviceCard";
+import { BoostForm, OverrideForm } from "./HeatingTimedForms";
 
 const ZONE_MODE_BUTTONS: { mode: string; label: string; color: string }[] = [
   { mode: "cft", label: "Confort", color: "bg-orange-500 hover:bg-orange-600" },
@@ -22,6 +23,11 @@ interface HeatingZoneCardProps {
   onSetDeviceMode: (did: string, mode: string) => void;
   onToggleLock?: (did: string, lock: boolean) => void;
   onSetOverride?: (did: string, override: { mode: string; hours: number } | null) => void;
+  onSetZoneOverride?: (zoneId: string, override: { mode: string; hours: number } | null) => void;
+  onSetBoost?: (did: string, boost: { temp: number; hours: number } | null) => void;
+  onSetZoneBoost?: (zoneId: string, boost: { temp: number; hours: number } | null) => void;
+  /** Mode été : chauffage à l'arrêt, monter une consigne n'est pas proposé (la route refuse). */
+  summerMode?: boolean;
   loading?: boolean;
   role?: "admin" | "viewer";
   trends?: Map<string, TempTrend>;
@@ -42,8 +48,14 @@ export default function HeatingZoneCard({
   presenceSince,
   onToggleLock,
   onSetOverride,
+  onSetZoneOverride,
+  onSetBoost,
+  onSetZoneBoost,
+  summerMode,
 }: HeatingZoneCardProps) {
   const alertCount = devices.filter((d) => d.alerts.length > 0).length;
+  const overridden = devices.filter((d) => d.override).length;
+  const boosted = devices.filter((d) => d.boost).length;
 
   return (
     <section className="rounded-2xl border border-gray-200 bg-gray-50 p-5">
@@ -89,6 +101,63 @@ export default function HeatingZoneCard({
         )}
       </div>
 
+      {/* Réglages temporaires de toute la zone (admin) : forcer un mode, monter la consigne confort */}
+      {role === "admin" && (onSetZoneOverride || onSetZoneBoost) && (
+        <details className="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium text-gray-700">
+            Réglages temporaires de la zone
+            {(overridden > 0 || boosted > 0) && (
+              <span className="ml-2 text-xs font-normal text-gray-500">
+                {[
+                  overridden > 0 ? `${overridden} forcé${overridden > 1 ? "s" : ""}` : null,
+                  boosted > 0 ? `${boosted} consigne${boosted > 1 ? "s" : ""} montée${boosted > 1 ? "s" : ""}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
+          </summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {onSetZoneOverride && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-gray-500">Forcer un mode sur tous les radiateurs, même hors séjour</p>
+                <OverrideForm label="Forcer la zone" loading={loading} onSubmit={(o) => onSetZoneOverride(zoneId, o)} />
+                {overridden > 0 && (
+                  <button
+                    onClick={() => onSetZoneOverride(zoneId, null)}
+                    disabled={loading}
+                    className="text-xs text-amber-700 underline hover:text-amber-900 disabled:opacity-40"
+                  >
+                    Annuler le forçage de la zone
+                  </button>
+                )}
+              </div>
+            )}
+            {onSetZoneBoost && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-gray-500">
+                  Monter la consigne confort{cftTemp ? ` (habituelle : ${cftTemp} °C)` : ""}, sans changer le mode
+                </p>
+                {summerMode ? (
+                  <p className="text-xs text-gray-400">Pas en mode été : le chauffage est à l&apos;arrêt.</p>
+                ) : (
+                  <BoostForm zoneCftC={cftTemp} label="Monter la zone" loading={loading} onSubmit={(b) => onSetZoneBoost(zoneId, b)} />
+                )}
+                {boosted > 0 && (
+                  <button
+                    onClick={() => onSetZoneBoost(zoneId, null)}
+                    disabled={loading}
+                    className="text-xs text-red-700 underline hover:text-red-900 disabled:opacity-40"
+                  >
+                    Remettre la consigne habituelle
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </details>
+      )}
+
       {/* Device grid */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {devices.map((device) => (
@@ -98,6 +167,9 @@ export default function HeatingZoneCard({
             onSetMode={onSetDeviceMode}
             onToggleLock={onToggleLock}
             onSetOverride={onSetOverride}
+            onSetBoost={onSetBoost}
+            zoneCftTemp={cftTemp}
+            summerMode={summerMode}
             loading={loading}
             role={role}
             trend={trends?.get(device.did)}

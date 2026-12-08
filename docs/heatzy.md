@@ -186,7 +186,33 @@ Depuis le 2026-11-14 :
   refuse un override sur un radiateur verrouillé (409), poser un verrou efface l'override. Mode
   été : l'override n'est ni appliqué ni levé avant la fin du mode été. Logique pure :
   `lib/heating-overrides.ts` (`tests/heating/overrides.test.ts`). Bandeau « Forcé en Confort
-  jusqu'à 18 h 30 ».
+  jusqu'à 18 h 30 ». **Par zone** (2026-12-08) : bloc « Réglages temporaires de la zone » de la
+  carte de zone, `POST … { zoneId, mode, hours }` / `DELETE ?zoneId=` : le même override posé sur
+  chaque radiateur de la zone, les verrouillés sautés et nommés dans la réponse ; l'annulation
+  par zone ne touche que les radiateurs forcés.
+- **Consigne confort temporaire** (2026-12-08, admin ; né d'un séjour par gel, « RDC à 20 °C
+  pendant 2 h ») : monter la consigne confort d'un radiateur ou d'une zone de 19,5 à 22 °C
+  (demi-degrés, **au-dessus de la consigne de la zone seulement**), pour 1 à 24 h. **Distincte de
+  l'override et cumulable** : l'override tient le mode, la consigne temporaire la température ;
+  chacune finit à son heure, poser l'une ne lève pas l'autre. La consigne éco ne bouge pas.
+  Hachage Redis `barbusse:heatzy:setpoint-boost` (radiateur → `{ cftTemp, until, setAt }`,
+  dixièmes de °C), route `POST /api/dashboard/heating/setpoint-boost` `{ deviceId | zoneId, temp,
+  hours }` / `DELETE ?deviceId= | ?zoneId=` (`denyNonAdmin`, 409 en mode été ou si aucun radiateur
+  ne peut monter). Envoyée tout de suite aux radiateurs ; ensuite `heating-automation` et
+  `heating-reset` la prennent pour consigne de la zone (`zoneWithBoost`) : reposée si le radiateur
+  s'en écarte, jamais « ramenée ». À l'échéance, `heating-automation` remet les consignes de la
+  zone (quel que soit le mode) et notifie en **priorité 2** ; « Annuler » / « Remettre la
+  consigne habituelle » le fait tout de suite (sur une zone : seulement les radiateurs qui en
+  ont une). **Fin garantie** : la consigne n'est effacée de Redis qu'une fois les consignes de la
+  zone acceptées ; refusées, elle reste échue et le passage suivant réessaie (sous un override,
+  rien d'autre ne ferait redescendre le radiateur), la ntfy part une seule fois, à la remise.
+  Annuler ou **verrouiller** le radiateur la rend échue (`endBoost`) avant la remise. Le cron
+  relit la consigne juste avant de la reposer ou de l'effacer : annulée ou reposée depuis le
+  dashboard pendant son passage, il n'y touche pas. Tenue aussi maison vide et quand le mode
+  forcé est refusé. Mode été : le formulaire n'est pas proposé.
+  Logique pure : `lib/heating-boosts.ts` (`tests/heating/boosts.test.ts`) ; crons :
+  `tests/heating/boost-crons.test.ts` ; routes : `tests/heating/boost-routes.test.ts`. Bandeau « Confort à 20 °C jusqu'à 14 h », avec « sans
+  effet » quand le radiateur est en éco, hors-gel ou stop.
 
 ### Présence
 

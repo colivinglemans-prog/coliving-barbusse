@@ -200,6 +200,7 @@ const site = {
       { path: "/api/dashboard/heating/lock", method: "POST", anonymous: [401], viewer: [403] },
       { path: "/api/dashboard/heating/pilot-lock", method: "POST", anonymous: [401], viewer: [403] },
       { path: "/api/dashboard/heating/override", method: "POST", anonymous: [401], viewer: [403] },
+      { path: "/api/dashboard/heating/setpoint-boost", method: "POST", anonymous: [401], viewer: [403] },
       { path: "/api/dashboard/heating/summer-mode", method: "POST", anonymous: [401], viewer: [403] },
       { path: "/api/dashboard/heating/add-device", method: "POST", anonymous: [401], viewer: [403] },
       { path: "/api/dashboard/heating/scan", anonymous: [401], viewer: [403] },

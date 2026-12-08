@@ -38,6 +38,7 @@ export interface HeatzyDevice {
   isLocked: boolean;            // true si verrouillé en hors-gel (ignoré par les crons)
   lockedUntil?: string;         // jour (YYYY-MM-DD) où le verrou est levé, après la libération (lib/heating-locks.ts)
   override?: { mode: HeatzyMode; until: string }; // override temporaire en cours (lib/heating-overrides.ts)
+  boost?: { cftTemp: number; until: string }; // consigne confort temporaire en cours, en °C (lib/heating-boosts.ts)
   pilotLocked: boolean;         // true si boutons physiques du Heatzy verrouillés
   presenceDetected?: boolean;   // true si capteur détecte quelqu'un (seulement en mode présence)
   expectedMode?: HeatzyMode | string;

@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import type { HeatzyDevice } from "@/lib/types";
-import { OVERRIDE_HOURS, OVERRIDE_MODES, overrideEndLabel } from "@/lib/heating-overrides";
+import { overrideEndLabel } from "@/lib/heating-overrides";
+import { BoostForm, OverrideForm, formatTemp } from "./HeatingTimedForms";
+
+/** Modes où la consigne confort compte : ailleurs, une consigne temporaire ne change rien. */
+const BOOST_EFFECTIVE_MODES = new Set(["cft", "cft1", "cft2", "presence"]);
 
 const MODE_LABELS: Record<string, string> = {
   cft: "Confort",
@@ -58,6 +61,12 @@ interface HeatingDeviceCardProps {
   onToggleLock?: (did: string, lock: boolean) => void;
   /** Pose (`{ mode, hours }`) ou annule (`null`) l'override temporaire. */
   onSetOverride?: (did: string, override: { mode: string; hours: number } | null) => void;
+  /** Pose (`{ temp, hours }`, °C) ou annule (`null`) la consigne confort temporaire. */
+  onSetBoost?: (did: string, boost: { temp: number; hours: number } | null) => void;
+  /** Consigne confort de la zone, en °C : seules les consignes temporaires au-dessus sont proposées. */
+  zoneCftTemp?: number;
+  /** Mode été : monter une consigne n'est pas proposé. */
+  summerMode?: boolean;
   loading?: boolean;
   role?: "admin" | "viewer";
   trend?: TempTrend;
@@ -69,6 +78,9 @@ export default function HeatingDeviceCard({
   onSetMode,
   onToggleLock,
   onSetOverride,
+  onSetBoost,
+  zoneCftTemp,
+  summerMode,
   loading,
   role = "admin",
   trend,
@@ -78,8 +90,6 @@ export default function HeatingDeviceCard({
   const modeColor = MODE_COLORS[device.mode] ?? "bg-gray-100 text-gray-600";
   const errors = device.alerts.filter((a) => a.level === "error");
   const warnings = device.alerts.filter((a) => a.level === "warning");
-  const [overrideMode, setOverrideMode] = useState<string>("cft");
-  const [overrideHours, setOverrideHours] = useState<number>(2);
 
   return (
     <div className={`rounded-xl border bg-white p-4 shadow-sm ${
@@ -134,6 +144,29 @@ export default function HeatingDeviceCard({
               onClick={() => onSetOverride(device.did, null)}
               disabled={loading}
               className="text-xs text-amber-700 underline hover:text-amber-900 disabled:opacity-40"
+            >
+              {loading ? <Spinner /> : "Annuler"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Setpoint boost badge */}
+      {device.boost && (
+        <div className="mb-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800 flex items-center justify-between gap-2">
+          <span>
+            Confort à {formatTemp(device.boost.cftTemp)} jusqu&apos;à {overrideEndLabel(device.boost.until, new Date())}
+            {!BOOST_EFFECTIVE_MODES.has(device.mode) && (
+              <span className="block text-xs text-red-600">
+                Sans effet tant que le radiateur est en {modeLabel.toLowerCase()}.
+              </span>
+            )}
+          </span>
+          {role === "admin" && onSetBoost && (
+            <button
+              onClick={() => onSetBoost(device.did, null)}
+              disabled={loading}
+              className="text-xs text-red-700 underline hover:text-red-900 disabled:opacity-40"
             >
               {loading ? <Spinner /> : "Annuler"}
             </button>
@@ -237,40 +270,15 @@ export default function HeatingDeviceCard({
 
       {/* Override (admin only, not locked, none running) : mode + durée, tenus par les crons */}
       {role === "admin" && !device.isLocked && !device.override && onSetOverride && (
-        <div className="mt-2 flex items-center gap-1.5">
-          <select
-            value={overrideMode}
-            onChange={(e) => setOverrideMode(e.target.value)}
-            disabled={loading}
-            aria-label="Mode forcé"
-            className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-1.5 py-1.5 text-xs text-gray-700"
-          >
-            {OVERRIDE_MODES.map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABELS[m] ?? m}
-              </option>
-            ))}
-          </select>
-          <select
-            value={overrideHours}
-            onChange={(e) => setOverrideHours(Number(e.target.value))}
-            disabled={loading}
-            aria-label="Durée"
-            className="w-16 rounded-lg border border-amber-300 bg-white px-1.5 py-1.5 text-xs text-gray-700"
-          >
-            {OVERRIDE_HOURS.map((h) => (
-              <option key={h} value={h}>
-                {h} h
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => onSetOverride(device.did, { mode: overrideMode, hours: overrideHours })}
-            disabled={loading}
-            className="rounded-lg border border-amber-400 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50 transition-colors disabled:opacity-40"
-          >
-            {loading ? <Spinner /> : "Forcer"}
-          </button>
+        <div className="mt-2">
+          <OverrideForm loading={loading} onSubmit={(o) => onSetOverride(device.did, o)} />
+        </div>
+      )}
+
+      {/* Consigne confort temporaire (admin only, not locked, none running) : se cumule avec l'override */}
+      {role === "admin" && !device.isLocked && !device.boost && !summerMode && onSetBoost && (
+        <div className="mt-2">
+          <BoostForm zoneCftC={zoneCftTemp} loading={loading} onSubmit={(b) => onSetBoost(device.did, b)} />
         </div>
       )}
 

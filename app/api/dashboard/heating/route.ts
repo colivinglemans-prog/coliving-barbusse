@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getLockUntil, getOverrides, getSummerMode } from "@/lib/heatzy";
+import { getBoosts, getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getLockUntil, getOverrides, getSummerMode } from "@/lib/heatzy";
 import { activeOverrides } from "@/lib/heating-overrides";
 import { expectedHeatingMode, getHeatingRules, heatingSituation, todayAgreedHours } from "@/lib/heating-schedule";
 import { withStayHours } from "@/lib/stay-hours";
@@ -61,13 +61,15 @@ export async function GET(request: NextRequest) {
       .filter((b) => b.arrival > today)
       .sort((a, b) => a.arrival.localeCompare(b.arrival))[0]?.arrival;
     const rules = getHeatingRules(situation, currentHour, nextCheckIn, todayAgreedHours(activeBookings, today));
-    const [lockedDevices, lockUntil, summerMode, allOverrides] = await Promise.all([
+    const [lockedDevices, lockUntil, summerMode, allOverrides, allBoosts] = await Promise.all([
       getLockedDevices(),
       getLockUntil(),
       getSummerMode(),
       getOverrides(),
+      getBoosts(),
     ]);
     const overrides = activeOverrides(allOverrides, new Date());
+    const boosts = activeOverrides(allBoosts, new Date());
 
     // Fetch detailed status for each configured device in parallel
     const statusPromises = allDeviceConfigs.map(async (deviceConfig) => {
@@ -153,6 +155,9 @@ export async function GET(request: NextRequest) {
           // Date de fin du verrou ; rien en mode été (automatisation suspendue, rien ne le lèvera).
           lockedUntil: isLocked && !summerMode ? lockUntil[deviceConfig.did] : undefined,
           override: override ? { mode: override.mode, until: override.until } : undefined,
+          boost: boosts[deviceConfig.did]
+            ? { cftTemp: boosts[deviceConfig.did].cftTemp / 10, until: boosts[deviceConfig.did].until }
+            : undefined,
           pilotLocked,
           presenceDetected,
           temperature: curTemp,

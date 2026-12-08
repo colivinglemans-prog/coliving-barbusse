@@ -63,20 +63,22 @@ export function parseOverride(raw: unknown): HeatingOverride | null {
   return { mode: o.mode, until: o.until, setAt: typeof o.setAt === "string" ? o.setAt : o.until };
 }
 
-export function isOverrideActive(o: HeatingOverride, now: Date): boolean {
+/** Tout réglage daté par une échéance : override de mode, consigne temporaire (`lib/heating-boosts.ts`). */
+interface Timed {
+  until: string;
+}
+
+export function isOverrideActive(o: Timed, now: Date): boolean {
   return Date.parse(o.until) > now.getTime();
 }
 
-/** Les overrides encore en cours à cet instant. */
-export function activeOverrides(
-  all: Readonly<Record<string, HeatingOverride>>,
-  now: Date,
-): Record<string, HeatingOverride> {
+/** Les overrides (ou consignes temporaires) encore en cours à cet instant. */
+export function activeOverrides<T extends Timed>(all: Readonly<Record<string, T>>, now: Date): Record<string, T> {
   return Object.fromEntries(Object.entries(all).filter(([, o]) => isOverrideActive(o, now)));
 }
 
-/** Les radiateurs dont l'override est arrivé à échéance (pile ou passé). */
-export function overridesToRelease(all: Readonly<Record<string, HeatingOverride>>, now: Date): string[] {
+/** Les radiateurs dont l'override (ou la consigne temporaire) est arrivé à échéance (pile ou passé). */
+export function overridesToRelease<T extends Timed>(all: Readonly<Record<string, T>>, now: Date): string[] {
   return Object.entries(all)
     .filter(([, o]) => !isOverrideActive(o, now))
     .map(([did]) => did);

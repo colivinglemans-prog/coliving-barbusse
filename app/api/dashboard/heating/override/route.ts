@@ -3,6 +3,7 @@ import {
   clearOverride,
   getFullZoneConfig,
   getLockedDevices,
+  getOverrides,
   getSummerMode,
   resetTarget,
   setDeviceMode,
@@ -13,18 +14,32 @@ import { getActiveBookings } from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { nowParis, todayParis } from "@sejour/socle/lib/time";
 import { guard } from "@/lib/auth";
+import type { HeatzyZone } from "@/lib/types";
 
 /**
- * Override temporaire d'un radiateur (`lib/heating-overrides.ts`) : admin seul, comme le verrou.
- * POST `{ deviceId, mode, hours }` le pose ; DELETE `?deviceId=` l'annule et remet aussitôt le
- * mode attendu du moment.
+ * Override temporaire (`lib/heating-overrides.ts`) : admin seul, comme le verrou.
+ * POST `{ deviceId | zoneId, mode, hours }` le pose — sur un radiateur, ou sur tous ceux d'une
+ * zone (2026-12-08) ; DELETE `?deviceId=` ou `?zoneId=` l'annule et remet aussitôt le mode
+ * attendu du moment (sur une zone : seulement ses radiateurs forcés, les autres ne sont pas
+ * touchés). Une zone saute ses radiateurs verrouillés en hors-gel (listés dans la
+ * réponse) ; un radiateur verrouillé visé seul est refusé (409).
  */
 
-async function findDevice(deviceId: string) {
+type Target = { zone: HeatzyZone; device: HeatzyZone["devices"][number] };
+
+/** Le radiateur visé, ou tous ceux de la zone visée ; `null` si ni l'un ni l'autre n'existe. */
+async function findTargets(deviceId: unknown, zoneId: unknown): Promise<Target[] | null> {
   const config = await getFullZoneConfig();
-  for (const zone of config.zones) {
-    const device = zone.devices.find((d) => d.did === deviceId);
-    if (device) return { zone, device };
+  if (typeof deviceId === "string" && deviceId) {
+    for (const zone of config.zones) {
+      const device = zone.devices.find((d) => d.did === deviceId);
+      if (device) return [{ zone, device }];
+    }
+    return null;
+  }
+  if (typeof zoneId === "string" && zoneId) {
+    const zone = config.zones.find((z) => z.id === zoneId);
+    return zone ? zone.devices.map((device) => ({ zone, device })) : null;
   }
   return null;
 }
@@ -34,34 +49,44 @@ export async function POST(request: NextRequest) {
   if (refus) return refus;
 
   try {
-    const body = (await request.json()) as { deviceId?: unknown; mode?: unknown; hours?: unknown };
-    const deviceId = typeof body.deviceId === "string" ? body.deviceId : "";
-    if (!deviceId || !(await findDevice(deviceId))) {
-      return NextResponse.json({ error: "Radiateur inconnu" }, { status: 400 });
+    const body = (await request.json()) as { deviceId?: unknown; zoneId?: unknown; mode?: unknown; hours?: unknown };
+    const targets = await findTargets(body.deviceId, body.zoneId);
+    if (!targets) {
+      return NextResponse.json({ error: "Radiateur ou zone inconnus" }, { status: 400 });
     }
     const override = newOverride(body.mode, body.hours, new Date());
     if (!override) {
       return NextResponse.json({ error: "Mode ou durée non proposés" }, { status: 400 });
     }
-    if ((await getLockedDevices({ fresh: true })).has(deviceId)) {
+    const locked = await getLockedDevices({ fresh: true });
+    const free = targets.filter((t) => !locked.has(t.device.did));
+    if (free.length === 0) {
       return NextResponse.json({ error: "Radiateur verrouillé en hors-gel : le déverrouiller d'abord" }, { status: 409 });
     }
 
-    // L'override d'abord (persiste même si Heatzy refuse : le passage suivant réessaiera).
-    await setOverride(deviceId, override);
-
-    let modeSet = false;
     // Mode été : tout est à l'arrêt, l'automatisation suspendue ; l'override attend sa fin.
-    if (!(await getSummerMode())) {
+    const summer = await getSummerMode();
+    const refused: string[] = [];
+    for (const { device } of free) {
+      // L'override d'abord (persiste même si Heatzy refuse : le passage suivant réessaiera).
+      await setOverride(device.did, override);
+      if (summer) continue;
       try {
-        await setDeviceMode(deviceId, override.mode);
-        modeSet = true;
+        await setDeviceMode(device.did, override.mode);
       } catch (e) {
-        console.error("Override: failed to set mode on", deviceId, e);
+        console.error("Override: failed to set mode on", device.did, e);
+        refused.push(device.name);
       }
     }
 
-    return NextResponse.json({ success: true, override, modeSet });
+    return NextResponse.json({
+      success: true,
+      override,
+      modeSet: !summer && refused.length === 0,
+      applied: free.map((t) => t.device.name),
+      skippedLocked: targets.filter((t) => locked.has(t.device.did)).map((t) => t.device.name),
+      refused,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     console.error("Override route error:", error);
@@ -74,29 +99,38 @@ export async function DELETE(request: NextRequest) {
   if (refus) return refus;
 
   try {
-    const deviceId = request.nextUrl.searchParams.get("deviceId") ?? "";
-    const found = deviceId ? await findDevice(deviceId) : null;
-    if (!found) {
-      return NextResponse.json({ error: "Radiateur inconnu" }, { status: 400 });
+    const params = request.nextUrl.searchParams;
+    const targets = await findTargets(params.get("deviceId"), params.get("zoneId"));
+    if (!targets) {
+      return NextResponse.json({ error: "Radiateur ou zone inconnus" }, { status: 400 });
     }
 
-    await clearOverride(deviceId);
-
-    // Rendu tout de suite à l'automatisation : le mode du moment, sans attendre 15 min.
-    let mode: string | null = null;
-    if (!(await getSummerMode()) && !(await getLockedDevices({ fresh: true })).has(deviceId)) {
+    const [summer, locked, overrides] = await Promise.all([
+      getSummerMode(),
+      getLockedDevices({ fresh: true }),
+      getOverrides(),
+    ]);
+    const paris = nowParis();
+    const bookings = summer ? [] : await withStayHours(getActiveBookings());
+    const modes: Record<string, string | null> = {};
+    // Une zone : ses radiateurs forcés seulement. Un radiateur visé seul : toujours (réponse d'avant).
+    const cancelled = targets.length === 1 ? targets : targets.filter((t) => overrides[t.device.did]);
+    for (const { zone, device } of cancelled) {
+      await clearOverride(device.did);
+      modes[device.name] = null;
+      // Rendu tout de suite à l'automatisation : le mode du moment, sans attendre 15 min.
+      if (summer || locked.has(device.did)) continue;
       try {
-        const paris = nowParis();
-        const bookings = await withStayHours(getActiveBookings());
-        const target = resetTarget(bookings, todayParis(), paris.getHours(), found.zone, found.device, paris.getMinutes());
-        await setDeviceMode(deviceId, target.mode);
-        mode = target.mode;
+        const target = resetTarget(bookings, todayParis(), paris.getHours(), zone, device, paris.getMinutes());
+        await setDeviceMode(device.did, target.mode);
+        modes[device.name] = target.mode;
       } catch (e) {
-        console.error("Override cancel: expected mode not set on", deviceId, e);
+        console.error("Override cancel: expected mode not set on", device.did, e);
       }
     }
 
-    return NextResponse.json({ success: true, mode });
+    // `mode` : réponse d'avant pour un radiateur seul.
+    return NextResponse.json({ success: true, mode: targets.length === 1 ? modes[targets[0].device.name] : undefined, modes });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     console.error("Override route error:", error);

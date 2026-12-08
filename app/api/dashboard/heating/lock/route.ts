@@ -1,5 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearOverride, getLockedDevices, getLockUntil, saveLockedDevices, setDeviceMode, setLockUntil } from "@/lib/heatzy";
+import {
+  clearBoost,
+  clearOverride,
+  getBoosts,
+  getFullZoneConfig,
+  getLockedDevices,
+  getLockUntil,
+  saveLockedDevices,
+  setBoost,
+  setDeviceMode,
+  setDeviceTemperatures,
+  setLockUntil,
+} from "@/lib/heatzy";
+import { endBoost } from "@/lib/heating-boosts";
 import { getBookingsWithArchive } from "@/lib/bookings";
 import { lockUntilFor } from "@/lib/heating-locks";
 import { isExcludedStatus } from "@sejour/socle/lib/booking-status";
@@ -77,6 +90,23 @@ export async function POST(request: NextRequest) {
     await saveLockedDevices(current);
     // Verrou et override s'excluent : le verrou l'emporte (`lib/heating-overrides.ts`).
     if (lock) await clearOverride(deviceId).catch((e) => console.error("Lock: override not cleared for", deviceId, e));
+    // Consigne temporaire : arrêtée aussi, consignes de la zone remises tout de suite ; refusées,
+    // `heating-automation` les remet au passage suivant puis l'efface (`lib/heating-boosts.ts`).
+    if (lock) {
+      try {
+        const boost = (await getBoosts())[deviceId];
+        if (boost) {
+          await setBoost(deviceId, endBoost(boost, new Date()));
+          const zone = (await getFullZoneConfig()).zones.find((z) => z.devices.some((d) => d.did === deviceId));
+          if (zone?.cftTemp !== undefined && zone.ecoTemp !== undefined) {
+            await setDeviceTemperatures(deviceId, zone.cftTemp, zone.ecoTemp);
+            await clearBoost(deviceId);
+          }
+        }
+      } catch (e) {
+        console.error("Lock: setpoint boost not ended for", deviceId, e);
+      }
+    }
     if (!lock) await setLockUntil(deviceId, null).catch((e) => console.error("Lock: end date not cleared for", deviceId, e));
 
     // Then try to set device mode (best effort)

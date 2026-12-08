@@ -7,6 +7,8 @@ import {
   getLockUntil,
   getOverrides,
   clearOverride,
+  getBoosts,
+  clearBoost,
   saveLockedDevices,
   setLockUntil,
   setDeviceMode,
@@ -16,6 +18,7 @@ import {
 } from "@/lib/heatzy";
 import { expectedHeatingMode, resetTarget, type HeatingSituation } from "@/lib/heating-schedule";
 import { activeOverrides, overrideEndLabel, overridesToRelease } from "@/lib/heating-overrides";
+import { boostNotApplied, zoneWithBoost } from "@/lib/heating-boosts";
 import { getActiveBookings } from "@/lib/bookings";
 import { locksToRelease } from "@/lib/heating-locks";
 import { withStayHours } from "@/lib/stay-hours";
@@ -222,6 +225,54 @@ export async function GET(request: NextRequest) {
       ).catch((e) => console.error("[heating-automation] notification de fin d'override:", e));
     }
 
+    // Consignes temporaires (`lib/heating-boosts.ts`) : les échues (ou annulées) sont rendues aux
+    // consignes de la zone, quel que soit le mode ; les autres sont tenues dans la boucle. Une
+    // échue n'est effacée qu'une fois la remise acceptée : sous un override, rien d'autre ne
+    // ferait redescendre le radiateur. Refusée : gardée, réessayée au passage suivant, et
+    // notifiée seulement une fois rendue (jamais d'alerte répétée).
+    const allBoosts = await getBoosts();
+    const boosts = activeOverrides(allBoosts, now);
+    const expiredBoosts = overridesToRelease(allBoosts, now);
+    const endedBoosts: string[] = [];
+    /**
+     * La consigne lue en début de passage est-elle toujours celle de Redis ? Le dashboard a pu
+     * l'annuler ou en poser une neuve entre-temps : n'y toucher que si elle n'a pas changé.
+     */
+    const boostUnchanged = async (did: string, until: string) => (await getBoosts())[did]?.until === until;
+    for (const did of expiredBoosts) {
+      if (!(await boostUnchanged(did, allBoosts[did].until))) continue;
+      const zone = config.zones.find((z) => z.devices.some((d) => d.did === did));
+      const device = zone?.devices.find((d) => d.did === did);
+      await sleep(100);
+      if (zone && device && zone.cftTemp !== undefined && zone.ecoTemp !== undefined) {
+        try {
+          await setDeviceTemperatures(did, zone.cftTemp, zone.ecoTemp);
+          actions.push(`${device.name}: consigne temporaire terminée, ${zone.cftTemp / 10} °C`);
+        } catch (e) {
+          actions.push(`${device.name}: consigne temporaire terminée, consigne de la zone refusée, réessayée au prochain passage (${e instanceof Error ? e.message : "erreur"})`);
+          continue;
+        }
+      }
+      // Radiateur ou zone disparus de la config : rien à remettre, la consigne est seulement effacée.
+      try {
+        // Une consigne neuve posée pendant la remise : gardée (le passage suivant la repose).
+        if (!(await boostUnchanged(did, allBoosts[did].until))) continue;
+        await clearBoost(did);
+        if (device) endedBoosts.push(did);
+      } catch (e) {
+        console.error("[heating-automation] consigne temporaire non effacée:", did, e);
+      }
+    }
+    if (endedBoosts.length > 0) {
+      const names = endedBoosts.map((did) => radiatorName(config, did));
+      const plural = names.length > 1;
+      await sendHeatingAlert(
+        `Consigne temporaire terminée : ${names.length} radiateur${plural ? "s" : ""}`,
+        `${names.join(", ")} rendu${plural ? "s" : ""} aux consignes de leur zone.`,
+        2,
+      ).catch((e) => console.error("[heating-automation] notification de fin de consigne temporaire:", e));
+    }
+
     let readings: RadiatorReading[] | null = null;
     try {
       readings = await readRadiators(config);
@@ -281,7 +332,7 @@ export async function GET(request: NextRequest) {
     let estimatedW: number | null = null;
     if (readings && HEATED.has(situation)) {
       const load = estimateRadiatorLoad(readings, (r) =>
-        expectedSetpoint(zoneModes.get(r.zoneId) ?? null, r, zonesById.get(r.zoneId) ?? {}),
+        expectedSetpoint(zoneModes.get(r.zoneId) ?? null, r, zoneWithBoost(zonesById.get(r.zoneId) ?? {}, boosts[r.did])),
       );
       // Seules les zones qui visent le confort peuvent céder quelque chose.
       const sheddable: Record<string, number> = {};
@@ -359,6 +410,25 @@ export async function GET(request: NextRequest) {
     const alertFailures: string[] = [];
     const failedDevices: string[] = [];
 
+    /**
+     * Repose une consigne temporaire que le radiateur n'applique pas (ou plus) ; un échec est noté,
+     * sans alerte. Relue juste avant : annulée depuis le dashboard pendant ce passage, elle n'est
+     * pas reposée (sous un override, rien ne la ferait redescendre). Une consigne de zone relevée
+     * au-dessus l'emporte (`zoneWithBoost`).
+     */
+    const holdBoost = async (did: string, name: string, zone: HeatzyZone, read: (typeof boosts)[string]) => {
+      if (zone.ecoTemp === undefined || zoneWithBoost(zone, read) === zone) return;
+      if (!boostNotApplied(readingByDid.get(did)?.attrs, read)) return;
+      const boost = (await getBoosts())[did];
+      if (!boost || Date.parse(boost.until) <= Date.now() || zoneWithBoost(zone, boost) === zone) return;
+      try {
+        await setDeviceTemperatures(did, boost.cftTemp, zone.ecoTemp);
+        actions.push(`${name}: consigne temporaire ${boost.cftTemp / 10} °C (jusqu'à ${overrideEndLabel(boost.until, now)})`);
+      } catch (e) {
+        actions.push(`${name}: consigne temporaire non posée (${e instanceof Error ? e.message : "erreur"})`);
+      }
+    };
+
     for (const zone of config.zones) {
       const expected = zoneModes.get(zone.id) ?? null;
       const mode: HeatzyMode | null =
@@ -373,6 +443,7 @@ export async function GET(request: NextRequest) {
         // Override en cours : son mode, réappliqué à chaque passage (un bouton du Heatzy ne le
         // défait pas), même maison vide ; ni consignes ramenées ni délestage.
         const override = overrides[did];
+        const boost = boosts[did];
         if (override) {
           try {
             await setDeviceMode(did, override.mode);
@@ -385,11 +456,16 @@ export async function GET(request: NextRequest) {
               alertFailures.push(`${device.name}: ${msg}`);
             }
           }
+          // La consigne temporaire est tenue même si le mode vient d'être refusé.
+          if (boost) await holdBoost(did, device.name, zone, boost);
           await sleep(100);
           continue;
         }
-        // Aucune réservation autour : rien d'imposé.
-        if (mode === null || situation === "vacant") continue;
+        // Aucune réservation autour : rien d'imposé, sauf la consigne temporaire posée à la main.
+        if (mode === null || situation === "vacant") {
+          if (boost) await holdBoost(did, device.name, zone, boost);
+          continue;
+        }
 
         try {
           await setDeviceMode(did, mode);
@@ -413,7 +489,10 @@ export async function GET(request: NextRequest) {
         // Consignes montées par un voyageur : ramenées à celles de la zone. Un échec ici n'est
         // pas un mode refusé : il est noté à part, sans alerte (le passage suivant réessaie).
         const reading = readingByDid.get(did);
-        if (HEATED.has(situation) && reading && setpointsAboveZone(reading.attrs, zone)) {
+        if (boost) {
+          // Consigne temporaire en cours : tenue à la place de celle de la zone, jamais ramenée.
+          await holdBoost(did, device.name, zone, boost);
+        } else if (HEATED.has(situation) && reading && setpointsAboveZone(reading.attrs, zone)) {
           try {
             await setDeviceTemperatures(did, zone.cftTemp!, zone.ecoTemp!);
             actions.push(
