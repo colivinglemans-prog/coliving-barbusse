@@ -99,6 +99,10 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
   // Le calendrier complet du circuit (lemans.org) paraît habituellement en octobre
   // pour l'année suivante : revenir le compléter à ce moment-là.
   { key: "exclusive-drive-2027", name: "Exclusive Drive 2027", start: "2027-03-19", end: "2027-03-21", confirmed: true },
+  // Dates du calendrier officiel de l'ACO du 2026-10-13 (lemans.org), relevé le 2026-12-08. Le week-end de la
+  // Fun Cup qui suit les pré-tests n'a pas de date publiée : pas d'entrée.
+  { key: "superbike-2027", name: "Superbike 2027", start: "2027-03-18", end: "2027-03-21", confirmed: true },
+  { key: "pre-tests-24h-moto-2027", name: "Pré-tests 24 Heures Motos 2027", start: "2027-03-23", end: "2027-03-24", confirmed: true },
   // 50e édition, dates officielles annoncées par l'ACO le 2026-09-29. La projection
   // d'avant (16-19 avril) était fausse d'une semaine.
   {
@@ -129,6 +133,9 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
     // Co-organisé avec l'ACO ; Peter Auto porte l'événement et sa billetterie.
     organizer: { name: "Peter Auto", url: "https://www.peterauto.fr/" },
   },
+  // Calendrier ACO du 2026-10-13, relevé le 2026-12-08.
+  { key: "24h-rollers-2027", name: "24 Heures Rollers 2027", start: "2027-07-10", end: "2027-07-11", confirmed: true },
+  { key: "rotax-karting-2027", name: "Rotax Max Challenge International Trophy 2027", start: "2027-07-14", end: "2027-07-17", confirmed: true },
   {
     // Dates annoncées par l'organisateur (« Rendez-vous les 28 & 29 août 2027 »), relevé du 2026-11-08.
     key: "24h-velo-2027", name: "24 Heures Vélo 2027", start: "2027-08-28", end: "2027-08-29", confirmed: true,
