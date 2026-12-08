@@ -35,7 +35,11 @@ export interface RampRule {
   everyDays: number;
 }
 
-export const RAMP_RULE: RampRule = { startedOn: CUTOVER.startedOn, stepUp: 0.1, stepDown: 0.1, everyDays: 7 };
+/**
+ * `stepUp: 0` (décision de l'exploitant, 2026-12-08) : aucune vente en janvier, la rampe ne peut plus
+ * que baisser — les nuits ordinaires de janvier restent au plus au prix de la bascule (niveau Beyond).
+ */
+export const RAMP_RULE: RampRule = { startedOn: CUTOVER.startedOn, stepUp: 0, stepDown: 0.1, everyDays: 7 };
 
 /** Bande autorisée autour de la référence : elle s'élargit d'un pas par période écoulée. */
 export function rampBand(ref: number, today: string, rule: RampRule): { lo: number; hi: number; week: number } {

@@ -254,6 +254,7 @@ libre de grand événement) : un signal, **jamais une hausse automatique**.
 - **Plus de paliers d'anticipation sur les grands événements**.
 - Fêtes resserrées : du 24 au 26/12 (le 23 en est sorti le 01/12/2026 : 24 bloqué par l'exploitant, le 23 n'est plus qu'une fin de séjour) et du 30/12 au 01/01.
 - Promotion de test décembre 2026 (07/12, prix forcés `promo-dec-2026-*`) : nuits de semaine du creux 9-22/12 à 345 € (355 € le jeudi 17), week-ends laissés au moteur ; à relire au rituel du mardi.
+- Revue du 08/12 : promotion étendue au 27-29/12 à 380 € (`promo-dec-2026-e`, le 30/12 reste au moteur) ; **la rampe de janvier ne monte plus** (`RAMP_RULE.stepUp = 0`) : sans vente en janvier, les nuits ordinaires restent au plus au prix de la bascule.
 - **Plancher hors événement : 330 € toute l'année** (2026-11-16, avant : 280 € de novembre à mars,
   300 € d'avril à octobre). Il est aligné sur le prix minimum relevé dans Beyond le même jour. Ce
   jour-là, une équipe de chantier réservée à 280 € a accepté sans discuter une nuit du jour même à

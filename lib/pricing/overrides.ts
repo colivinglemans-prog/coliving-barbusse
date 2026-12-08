@@ -39,6 +39,16 @@ export const PRICE_OVERRIDES: readonly PriceOverride[] = [
   { id: "promo-dec-2026-b", label: "Promo décembre", from: "2026-12-13", to: "2026-12-16", price: 345, minStay: 2, reason: PROMO_DEC_2026 },
   { id: "promo-dec-2026-c", label: "Promo décembre", from: "2026-12-17", to: "2026-12-17", price: 355, minStay: 2, reason: PROMO_DEC_2026 },
   { id: "promo-dec-2026-d", label: "Promo décembre", from: "2026-12-20", to: "2026-12-22", price: 345, minStay: 2, reason: PROMO_DEC_2026 },
+  // Entre Noël et le Nouvel An, déjà vendus (2026-12-08) : 454-504 € → 380 €, sous les 25 %. Le 30/12 reste au moteur.
+  {
+    id: "promo-dec-2026-e",
+    label: "Promo décembre",
+    from: "2026-12-27",
+    to: "2026-12-29",
+    price: 380,
+    minStay: 2,
+    reason: "Promotion entre Noël et le Nouvel An (déjà vendus), au-dessus de Beyond (330-392 €) — décision du 2026-12-08",
+  },
   {
     id: "24h-moto-2027",
     label: "24H Moto",
