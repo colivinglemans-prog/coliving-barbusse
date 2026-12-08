@@ -1,5 +1,65 @@
 [
   {
+    "name": "Edouard",
+    "location": "France",
+    "date": "2026-12",
+    "rating": 5,
+    "text": "Séjour parfait chez Alexandre. La maison est idéale pour passer un week-end en groupe grâce à la disposition des chambres. Tout est à disposition et la maison est parfaitement équipée.\nAlexandre est très réactif et reste joignable pour tout arrangement et demande.\nJe recommande.",
+    "photo": "https://a0.muscache.com/im/pictures/user/User/original/0bd01525-b1f2-4a1a-b4b0-d78b95446596.jpeg?im_w=240",
+    "sourceLang": "fr",
+    "translations": {
+      "en": "A perfect stay at Alexandre's. The house is ideal for a group weekend thanks to the layout of the bedrooms. Everything is provided and the house is perfectly equipped.\nAlexandre is very responsive and easy to reach for any arrangement or request.\nI recommend it.",
+      "it": "Soggiorno perfetto da Alexandre. La casa è ideale per un weekend in gruppo grazie alla disposizione delle camere. C'è tutto il necessario e la casa è perfettamente attrezzata.\nAlexandre è molto reattivo e sempre raggiungibile per qualsiasi accordo o richiesta.\nLa consiglio.",
+      "de": "Ein perfekter Aufenthalt bei Alexandre. Dank der Aufteilung der Zimmer ist das Haus ideal für ein Wochenende in der Gruppe. Es ist alles vorhanden und das Haus ist bestens ausgestattet.\nAlexandre reagiert sehr schnell und ist für jede Absprache und Anfrage erreichbar.\nIch kann es empfehlen.",
+      "es": "Una estancia perfecta en casa de Alexandre. La casa es ideal para pasar un fin de semana en grupo gracias a la distribución de las habitaciones. Hay de todo y la casa está perfectamente equipada.\nAlexandre responde muy rápido y está localizable para cualquier gestión o petición.\nLa recomiendo."
+    }
+  },
+  {
+    "name": "Christopher",
+    "location": "France",
+    "date": "2026-11",
+    "rating": 5,
+    "text": "Tout s'est bien passé. Merci à Alexandre pour sa réactivité pour nous accueillir plus tôt que prévu initialement.",
+    "photo": "https://a0.muscache.com/im/pictures/user/User/original/75fe4433-dd05-4ce6-b541-9a5a2178ef2e.jpeg?im_w=240",
+    "sourceLang": "fr",
+    "translations": {
+      "en": "Everything went well. Thanks to Alexandre for responding so quickly and letting us arrive earlier than originally planned.",
+      "it": "È andato tutto bene. Grazie ad Alexandre per la sua prontezza nell'accoglierci prima del previsto.",
+      "de": "Alles ist gut gelaufen. Danke an Alexandre, der so schnell reagiert hat, damit wir früher als ursprünglich geplant ankommen konnten.",
+      "es": "Todo fue bien. Gracias a Alexandre por su rapidez para recibirnos antes de lo previsto inicialmente."
+    }
+  },
+  {
+    "name": "Quentin",
+    "location": "France",
+    "date": "2026-11",
+    "rating": 5,
+    "text": "Le logement correspond bien aux photos. Tout semble neuf et en bon état. Nous étions 20 : la salle de vie (cuisine / salon) n'est pas très grande, mais c'est largement compensé par les suites privatives.",
+    "photo": "https://a0.muscache.com/im/pictures/user/50984d46-95c9-4269-972f-20775d9724dd.jpg?im_w=240",
+    "sourceLang": "fr",
+    "translations": {
+      "en": "The place matches the photos. Everything looks new and in good condition. There were 20 of us: the living area (kitchen / lounge) isn't very big, but the private suites more than make up for it.",
+      "it": "L'alloggio corrisponde alle foto. Tutto sembra nuovo e in buone condizioni. Eravamo in 20: la zona giorno (cucina / soggiorno) non è molto grande, ma è ampiamente compensata dalle suite private.",
+      "de": "Die Unterkunft entspricht den Fotos. Alles wirkt neu und in gutem Zustand. Wir waren 20 Personen: Der Wohnbereich (Küche / Wohnzimmer) ist nicht sehr groß, aber die privaten Suiten machen das mehr als wett.",
+      "es": "El alojamiento corresponde a las fotos. Todo parece nuevo y en buen estado. Éramos 20: la zona de estar (cocina / salón) no es muy grande, pero las suites privadas lo compensan con creces."
+    }
+  },
+  {
+    "name": "Esther",
+    "location": "France",
+    "date": "2026-11",
+    "rating": 5,
+    "text": "La maison est très grande, pour un voyage à plusieurs c'est parfait. Petit plus pour les salles de bains individuelles dans chaque chambre, c'est le top. Tout est conforme à la description !",
+    "photo": "",
+    "sourceLang": "fr",
+    "translations": {
+      "en": "The house is very big, perfect for a group trip. A nice bonus: each bedroom has its own bathroom, which is great. Everything matches the description!",
+      "it": "La casa è molto grande, perfetta per un viaggio in tanti. Un plus: il bagno privato in ogni camera, il massimo. Tutto corrisponde alla descrizione!",
+      "de": "Das Haus ist sehr groß, perfekt für eine Reise in der Gruppe. Ein schönes Extra: ein eigenes Bad in jedem Zimmer, einfach top. Alles entspricht der Beschreibung!",
+      "es": "La casa es muy grande, perfecta para un viaje en grupo. Un plus: el baño privado en cada habitación, lo mejor. ¡Todo coincide con la descripción!"
+    }
+  },
+  {
     "name": "Caroline",
     "location": "France",
     "date": "2026-10",

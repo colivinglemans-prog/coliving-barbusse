@@ -159,7 +159,7 @@ lib/
                       # dans @sejour/socle/lib/fiscal/* (les 8 fichiers de calcul).
   types.ts            # Types partagés (Beds24, Heatzy, Dashboard)
 data/
-  reviews.json        # 30 avis (Airbnb, Booking.com et 1 Abritel/Vrbo). Champs: text + hostReply optionnel + sourceLang + translations/hostReplyTranslations pré-générées par DeepL
+  reviews.json        # 34 avis (Airbnb, Booking.com et 1 Abritel/Vrbo). Champs: text + hostReply optionnel + sourceLang + translations/hostReplyTranslations pré-générées par DeepL
   heatzy-zones.json   # Config zones radiateurs + mapping Beds24
   fiscal/
     2026.json         # Config annuelle : biens (Barbusse + Dahlias vendu), amortissements, ARD, charges
@@ -310,7 +310,7 @@ Chantier du 2026-11-07 (brief `../briefs/dette-technique.md`) : fait et déploy�
 ## Données externes
 
 - **Beds24** : Property ID `303771`, Room ID `633259`
-- **Avis Airbnb** : Feed SociableKit `https://data.accentapi.com/feed/25659332.json` (filtrer pour ne garder que les avis Le Mans, exclure montagne/Paris)
+- **Avis Airbnb** : via l'**API Beds24** (`GET /v2/channels/airbnb/reviews?roomId=633259`, jeton `BEDS24_LOCAL_READALL_REFRESH_TOKEN` ; `propertyId` seul renvoie « Invalid data »). Les avis n'ont pas de prénom : `reservation_confirmation_code` = `apiReference` de la réservation (`GET /v2/bookings`). Photo : URL `a0.muscache.com` donnée par l'hôte, en `im_w=240` (sinon `""`). Booking.com : `/channels/booking/reviews?propertyId=303771`. Le flux SociableKit (`data.accentapi.com/feed/25659332.json`) est figé et mélange d'autres logements : ne plus s'en servir.
 
 ### Traduction des avis (DeepL)
 
