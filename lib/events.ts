@@ -134,6 +134,21 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
     key: "24h-velo-2027", name: "24 Heures Vélo 2027", start: "2027-08-28", end: "2027-08-29", confirmed: true,
     url: "https://www.24heuresvelo.fr/",
   },
+  // Automne 2027 : calendrier officiel de l'ACO du 2026-10-13 (lemans.org, « L'Automobile Club de
+  // l'Ouest dévoile son calendrier 2027 »), relevé le 2026-12-08. Ajoutés avant de rouvrir les ventes
+  // de septembre à décembre 2027 dans Beds24 (décision de l'exploitant du 2026-12-08).
+  { key: "23h60-2027", name: "23H60 2027", start: "2027-08-21", end: "2027-08-22", confirmed: true },
+  { key: "porsche-sprint-2027", name: "Porsche Sprint Challenge France 2027", start: "2027-09-10", end: "2027-09-11", confirmed: true },
+  {
+    // 42e édition, « les 18 et 19 septembre » (ACO et 24h-camions.com).
+    key: "24h-camions-2027", name: "24 Heures Camions 2027", start: "2027-09-18", end: "2027-09-19", confirmed: true,
+    url: "https://www.24h-camions.com/",
+    organizer: ACO,
+    performer: { name: "FIA European Truck Racing Championship", url: "https://www.fiaetrc.com/" },
+  },
+  { key: "iame-karting-2027", name: "Eurocup IAME 2027", start: "2027-10-06", end: "2027-10-10", confirmed: true },
+  { key: "slalom-aco-2027", name: "Inter Écurie / Slalom ACO 2027", start: "2027-10-16", end: "2027-10-17", confirmed: true },
+  { key: "tte-2027", name: "Trophée Tourisme Endurance 2027", start: "2027-11-05", end: "2027-11-07", confirmed: true },
 ];
 
 /**
