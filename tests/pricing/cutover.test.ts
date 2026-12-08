@@ -3,6 +3,7 @@ import {
   CUTOVER,
   MARKDOWN_RULE,
   RAMP_RULE,
+  rampRuleFor,
   markdownFactor,
   markdownStep,
   nextMarkdownDate,
@@ -30,32 +31,29 @@ function days(from: string, n: number): string[] {
 const free = (dates: string[]) =>
   Object.fromEntries(dates.map((d) => [d, { price: 470, minStay: 2, available: true }]));
 
-/** Règle symétrique d'origine (±10 %), pour tester la mécanique de la bande. */
-const SYM = { ...RAMP_RULE, stepUp: 0.1 };
-
 describe("rampe (nuits ordinaires de 2027)", () => {
-  it("la rampe en production ne monte plus (décision du 2026-12-08)", () => {
-    expect(RAMP_RULE.stepUp).toBe(0);
-    expect(rampTarget(600, 420, "2026-12-15", RAMP_RULE)).toBe(420);
-    expect(rampTarget(300, 420, "2026-12-08", SYM)).toBe(340);
+  it("les nuits de janvier 2027 ne montent plus, les autres gardent la rampe (décision du 2026-12-08)", () => {
+    expect(rampTarget(600, 420, "2026-12-15", rampRuleFor("2027-01-31"))).toBe(420);
+    expect(rampTarget(300, 420, "2026-12-08", rampRuleFor("2027-01-31"))).toBe(340);
+    expect(rampTarget(600, 420, "2026-12-15", rampRuleFor("2027-02-01"))).toBe(559);
   });
 
   it("avant la bascule, la bande ne s'inverse pas (semaine 0)", () => {
-    const b = rampBand(420, "2026-11-21", SYM);
+    const b = rampBand(420, "2026-11-21", RAMP_RULE);
     expect(b.week).toBe(0);
     expect(b.lo).toBeCloseTo(378);
     expect(b.hi).toBeCloseTo(462);
   });
 
   it("±10 % la 1re semaine, ±21 % la 2e, ±33 % la 3e", () => {
-    expect(rampTarget(470, 420, "2026-12-01", SYM)).toBe(462);
-    expect(rampTarget(470, 420, "2026-12-08", SYM)).toBe(470);
-    expect(rampTarget(600, 420, "2026-12-08", SYM)).toBe(508);
-    expect(rampTarget(600, 420, "2026-12-15", SYM)).toBe(559);
+    expect(rampTarget(470, 420, "2026-12-01", RAMP_RULE)).toBe(462);
+    expect(rampTarget(470, 420, "2026-12-08", RAMP_RULE)).toBe(470);
+    expect(rampTarget(600, 420, "2026-12-08", RAMP_RULE)).toBe(508);
+    expect(rampTarget(600, 420, "2026-12-15", RAMP_RULE)).toBe(559);
   });
 
   it("vaut aussi à la baisse", () => {
-    expect(rampTarget(300, 420, "2026-12-01", SYM)).toBe(378);
+    expect(rampTarget(300, 420, "2026-12-01", RAMP_RULE)).toBe(378);
     expect(rampTarget(300, 420, "2026-12-08", RAMP_RULE)).toBe(340);
   });
 

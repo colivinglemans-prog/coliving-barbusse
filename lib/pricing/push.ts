@@ -10,7 +10,7 @@ import { ENGINE_CONFIG } from "./engine-config";
 import { eventFloorOn } from "./guards";
 import {
   CUTOVER,
-  RAMP_RULE,
+  rampRuleFor,
   envOptionalNumber,
   markdownFactor,
   markdownStep,
@@ -264,7 +264,7 @@ export function buildTargets(
     if (!e) continue;
     const ref = reference(date);
     if (rampOn && date >= CUTOVER.rampFrom && !categories.has(date) && ref !== undefined) {
-      const price = rampTarget(e.price, ref, today, RAMP_RULE);
+      const price = rampTarget(e.price, ref, today, rampRuleFor(date));
       target[date] = { price, minStay: e.minStay, source: price === e.price ? "engine" : "ramp" };
     } else {
       target[date] = { price: e.price, minStay: e.minStay, source: "engine" };
