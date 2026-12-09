@@ -200,7 +200,7 @@ docs/journal.md § Conventions).
   Mécanique dans `@sejour/socle/lib/auth` — voir sa CLAUDE.md, section « Lot 1 ».
   **Un jeton illisible vaut `viewer`, jamais `admin`** : aucun repli fail-open dans le `catch`
   de `getTokenRole` (historique : docs/journal.md § Conventions).
-- **Photos** : triées par ordre alphabétique des noms de fichiers
+- **Photos** : triées par ordre alphabétique des noms de fichiers. Noms en minuscules, sans espace ni parenthèse, préfixe numérique pour l'ordre (`chambre-1/01-chambre-1.jpg`, `05-chambre-1-salle-de-douche.jpg`, `09-chambre-8-clic-clac.jpg`) ; jamais « AI » dans un nom (retouches techniques de vraies photos, renommées le 2026-12-09). `tests/photo-paths.test.ts` vérifie que chaque chemin d'image des pages publiques existe, casse comprise (Vercel est sous Linux).
 - **Capacité** : **20 personnes** (9 chambres doubles ; chambres 8 et 9 avec clic-clac 1 place en plus). Source : `PROPERTY_INFO.maxGuests` + clé i18n `sleeping.doubleBedSofa` (rendue pour les chambres d'index ≥ 7 dans `SleepingArrangement`).
 - **Zoom photo** : composant partagé [components/public/Lightbox.tsx](components/public/Lightbox.tsx) (plein écran, clavier ←/→/Échap, swipe tactile, scroll lock). Utilisé par SleepingArrangement (par chambre), CommonSpaces, Garden. La galerie d'accueil PhotoGallery garde sa propre implémentation historique.
 - **Commits** : penser à commit/push régulièrement

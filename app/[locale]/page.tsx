@@ -120,7 +120,7 @@ export default async function Home({
     image: [
       `${SITE_URL}/images/house/3-maison.jpg`,
       `${SITE_URL}/images/house/cuisine-table-16-places.jpg`,
-      `${SITE_URL}/images/rooms/chambre-7/1-Chambre7.jpg`,
+      `${SITE_URL}/images/rooms/chambre-7/01-chambre-7.jpg`,
       `${SITE_URL}/images/garden/20260528_183440.jpg`,
     ],
     floorSize: { "@type": "QuantitativeValue", value: PROPERTY_INFO.areaM2, unitCode: "MTK" },

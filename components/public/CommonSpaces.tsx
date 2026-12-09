@@ -7,9 +7,9 @@ import Lightbox from "./Lightbox";
 
 /** Les textes `alt` viennent du dictionnaire (`commonSpaces.alts`). */
 const PHOTOS: { src: string; alt: keyof Dictionary["commonSpaces"]["alts"] }[] = [
-  { src: "/images/house/5-sportAI.jpg", alt: "gym" },
-  { src: "/images/house/5-sportAI-2.JPG", alt: "gymEquipment" },
-  { src: "/images/house/Salle Zen AI.jpg", alt: "zen" },
+  { src: "/images/house/salle-de-sport.jpg", alt: "gym" },
+  { src: "/images/house/salle-de-sport-equipements.jpg", alt: "gymEquipment" },
+  { src: "/images/house/salle-zen.jpg", alt: "zen" },
 ];
 
 export default function CommonSpaces() {
