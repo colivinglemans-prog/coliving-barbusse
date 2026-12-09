@@ -56,6 +56,7 @@ Zwei Zimmer verfügen zusätzlich über ein Einzel-Schlafsofa: Das Haus beherber
   },
   sleeping: {
     title: "Wo Sie schlafen werden",
+    capacity: "9 Personen mit je einem eigenen Zimmer, 11 ohne geteiltes Bett (2 Zimmer haben ein Einzelschlafsofa), bis zu 20, wenn die Doppelbetten geteilt werden.",
     room: "Zimmer",
     doubleBed: "1 Doppelbett",
     doubleBedSofa: "1 Doppelbett + 1 Schlafsofa (1 Person)",

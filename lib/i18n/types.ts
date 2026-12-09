@@ -47,6 +47,8 @@ export interface Dictionary {
   };
   sleeping: {
     title: string;
+    /** Capacité sous le titre : 9 / 11 / 20, mêmes chiffres que `/seminaires` et `llms.txt`. */
+    capacity: string;
     room: string;
     doubleBed: string;
     doubleBedSofa: string;

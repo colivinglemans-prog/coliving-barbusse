@@ -56,6 +56,7 @@ Deux des chambres disposent également d'un clic-clac une place : la maison accu
   },
   sleeping: {
     title: "Où vous dormirez",
+    capacity: "9 personnes chacune dans sa chambre, 11 sans partager de lit (2 chambres ont un clic-clac une place), jusqu'à 20 en partageant les lits doubles.",
     room: "Chambre",
     doubleBed: "1 lit double",
     doubleBedSofa: "1 lit double + 1 clic-clac (1 place)",

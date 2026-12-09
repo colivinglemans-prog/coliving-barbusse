@@ -56,6 +56,7 @@ Two of the bedrooms also feature a single sofa bed: the house sleeps up to 20 gu
   },
   sleeping: {
     title: "Where you'll sleep",
+    capacity: "9 guests with a bedroom each, 11 without sharing a bed (2 bedrooms have a single sofa bed), up to 20 when sharing the double beds.",
     room: "Room",
     doubleBed: "1 double bed",
     doubleBedSofa: "1 double bed + 1 sofa bed (1 person)",

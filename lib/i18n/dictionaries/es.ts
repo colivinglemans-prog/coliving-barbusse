@@ -56,6 +56,7 @@ Dos de las habitaciones cuentan además con un sofá cama individual: la casa ac
   },
   sleeping: {
     title: "Dónde dormirás",
+    capacity: "9 personas con una habitación cada una, 11 sin compartir cama (2 habitaciones tienen un sofá cama individual), hasta 20 compartiendo las camas dobles.",
     room: "Habitación",
     doubleBed: "1 cama doble",
     doubleBedSofa: "1 cama doble + 1 sofá cama (1 plaza)",

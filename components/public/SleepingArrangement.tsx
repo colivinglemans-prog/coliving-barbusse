@@ -168,6 +168,7 @@ export default function SleepingArrangement({ firstPhotoPriority = false }: { fi
   return (
     <div id="chambres" className="mx-auto max-w-6xl border-b border-border px-6 py-8">
       <h2 className="text-xl font-semibold text-foreground">{t.sleeping.title}</h2>
+      <p className="mt-1 text-sm text-secondary">{t.sleeping.capacity}</p>
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {ROOM_PHOTOS.map((photos, i) => {
           const roomName = `${t.sleeping.room} ${i + 1}`;

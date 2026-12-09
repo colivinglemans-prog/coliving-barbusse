@@ -56,6 +56,7 @@ Due camere dispongono anche di un divano letto singolo: la casa ospita fino a 20
   },
   sleeping: {
     title: "Dove dormirai",
+    capacity: "9 persone con una camera ciascuna, 11 senza condividere un letto (2 camere hanno un divano letto singolo), fino a 20 condividendo i letti matrimoniali.",
     room: "Camera",
     doubleBed: "1 letto matrimoniale",
     doubleBedSofa: "1 letto matrimoniale + 1 divano letto (1 posto)",
