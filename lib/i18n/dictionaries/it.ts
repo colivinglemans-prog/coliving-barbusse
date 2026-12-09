@@ -101,6 +101,7 @@ Due camere dispongono anche di un divano letto singolo: la casa ospita fino a 20
       "Lenzuola e asciugamani inclusi nel prezzo",
       "Pulizia finale inclusa nel prezzo",
       "Wi-Fi ad alta velocità",
+      "Parcheggio gratuito in strada, senza posto riservato",
       "Smart TV in ogni camera",
       "Postazione di lavoro dedicata in ogni camera",
       "Macchina del caffè a grani",

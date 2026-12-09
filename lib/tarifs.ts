@@ -190,14 +190,25 @@ const MAX_AGE_MS = 7 * 24 * 3_600_000;
  * Aucun `try/catch` ici : `readPriceGrid` ne lève jamais (magasin illisible → `null`), et une
  * erreur de rendu dynamique de Next ne doit pas être avalée.
  */
-const readStored = unstable_cache(
-  async (composition: string): Promise<ReadPriceGrid | null> =>
-    hasRedis()
-      ? readPriceGrid(stringStore(), PRICE_GRID_KEY, composition, { today: todayParis(), staleHours: GRID_STALE_HOURS })
-      : null,
-  ["price-grid-read"],
-  { revalidate: 300, tags: ["price-grid"] },
-);
+const readFromStore = async (composition: string): Promise<ReadPriceGrid | null> =>
+  hasRedis()
+    ? readPriceGrid(stringStore(), PRICE_GRID_KEY, composition, { today: todayParis(), staleHours: GRID_STALE_HOURS })
+    : null;
+
+const readStored = unstable_cache(readFromStore, ["price-grid-read"], { revalidate: 300, tags: ["price-grid"] });
+
+/**
+ * Même lecture pour l'accueil, gardée 24 h : un `revalidate` d'`unstable_cache` abaisse celui de la
+ * page qui l'appelle, et 300 s ferait régénérer l'accueil (5 langues) toutes les 5 min au lieu
+ * d'une fois par jour. Le cron invalide le tag `price-grid` à chaque nouvelle grille : le prix
+ * d'appel suit quand même sans attendre.
+ */
+const readStoredDaily = unstable_cache(readFromStore, ["price-grid-read-daily"], { revalidate: 86400, tags: ["price-grid"] });
+
+function served(read: ReadPriceGrid | null): ReadPriceGrid | null {
+  if (!read || Date.now() - Date.parse(read.grid.generatedAt) > MAX_AGE_MS) return null;
+  return read;
+}
 
 /**
  * La grille rangée par le cron, ou `null` : Upstash absent ou vide, autre composition, prix publics
@@ -206,7 +217,16 @@ const readStored = unstable_cache(
  */
 export async function getPriceGrid(): Promise<ReadPriceGrid | null> {
   if (!publicPricesEnabled()) return null;
-  const read = await readStored(PRICE_GRID_COMPOSITION);
-  if (!read || Date.now() - Date.parse(read.grid.generatedAt) > MAX_AGE_MS) return null;
-  return read;
+  return served(await readStored(PRICE_GRID_COMPOSITION));
+}
+
+/**
+ * Le « à partir de » de l'accueil : plus petit week-end pour 10 adultes, ou `null` (prix coupés,
+ * grille absente, périmée ou en retard : on n'affiche pas un montant douteux en tête de site).
+ */
+export async function getHomeWeekendFrom(): Promise<number | null> {
+  if (!publicPricesEnabled()) return null;
+  const read = served(await readStoredDaily(PRICE_GRID_COMPOSITION));
+  if (!read || read.stale || !read.grid.pricesShown) return null;
+  return lowestWeekendTotal(read.grid);
 }

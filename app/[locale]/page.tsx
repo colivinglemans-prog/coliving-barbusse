@@ -6,12 +6,15 @@ import {
   homePath,
   pageOpenGraph,
   pageTwitter,
+  pricesPath,
 } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site";
 import { PROPERTY_INFO } from "@/lib/property-info";
 import { STANDARD_HOURS } from "@/lib/stay-hours-rules";
 import { aggregateRatingJsonLd } from "@/lib/reviews";
-import { isLocale, type Locale } from "@/lib/i18n";
+import { getHomeWeekendFrom } from "@/lib/tarifs";
+import { isLocale, LOCALE_META, type Locale } from "@/lib/i18n";
+import { pricesContent } from "./tarifs/content";
 import PhotoGallery from "@/components/public/PhotoGallery";
 import PropertyHeader from "@/components/public/PropertyHeader";
 import Highlights from "@/components/public/Highlights";
@@ -59,6 +62,14 @@ export default async function Home({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
+  // Prix d'appel en tête de page : la phrase de `/tarifs`, sans montant si la grille n'est pas sûre.
+  const lang: Locale = isLocale(locale) ? locale : "fr";
+  const weekendFrom = await getHomeWeekendFrom();
+  const from =
+    weekendFrom === null
+      ? null
+      : new Intl.NumberFormat(LOCALE_META[lang].bcp47, { style: "currency", currency: "EUR" }).format(weekendFrom);
+  const priceLead = { text: pricesContent(lang).lead(from), href: pricesPath(lang) };
   const JSONLD_DESC: Record<string, string> = {
     fr: "Maison de 215 m² avec 9 chambres doubles et salles de douche privatives au Mans. Proche Circuit Bugatti et Gare TGV.",
     // « double bedrooms » : un lit double par chambre (« twin » voudrait dire deux lits simples).
@@ -169,7 +180,7 @@ export default async function Home({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <PhotoGallery />
-      <PropertyHeader />
+      <PropertyHeader priceLead={priceLead} />
       <Highlights />
       <Description />
       <SleepingArrangement />

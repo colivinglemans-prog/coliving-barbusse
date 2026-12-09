@@ -101,6 +101,7 @@ Two of the bedrooms also feature a single sofa bed: the house sleeps up to 20 gu
       "Bed linen and towels included in the price",
       "End-of-stay cleaning included in the price",
       "High-speed Wi-Fi",
+      "Free street parking, no reserved space",
       "Smart TV in each room",
       "Dedicated workspace in each room",
       "Bean-to-cup coffee machine",

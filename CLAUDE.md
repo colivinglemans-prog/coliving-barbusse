@@ -464,6 +464,13 @@ Plan : `curried-mapping-stallman` (plan de la session) (lot 1).
 - **Lecture** : `getPriceGrid` passe par `unstable_cache` (5 min, tag `price-grid`) — le client
   Upstash lit en `no-store`, ce qui rendrait la page dynamique ; ainsi elle reste en ISR. Elle vérifie
   aussi `PRIX_PUBLICS` à la lecture (couper agit tout de suite) et ignore une grille de plus de 7 jours.
+- **Prix d'appel de l'accueil** (2026-12-09, analyse Google AI) : `getHomeWeekendFrom` rend le plus petit
+  week-end pour 10 adultes, affiché sous l'en-tête (`PropertyHeader`, prop `priceLead`) avec la phrase
+  `pricesContent(locale).lead(from)` et un lien vers `/tarifs`. **Lecteur séparé, gardé 24 h**
+  (`price-grid-read-daily`, même tag) : le `revalidate` d'`unstable_cache` abaisse celui de la page,
+  et 300 s aurait fait régénérer l'accueil toutes les 5 min au lieu d'une fois par jour ; le cron
+  invalide le tag à chaque nouvelle grille. Pas de montant si la grille est `stale`, masquée,
+  absente ou coupée (`tests/tarifs-home-from.test.ts`).
 - **Composition versionnée** (`PRICE_GRID_COMPOSITION`) : à changer dès que les séjours ou les
   groupes changent. **Appeler le cron à la main après un tel déploiement**, sinon la page reste
   sans prix jusqu'au passage suivant.

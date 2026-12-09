@@ -101,6 +101,7 @@ Deux des chambres disposent également d'un clic-clac une place : la maison accu
       "Draps et serviettes compris dans le prix",
       "Ménage de fin de séjour compris dans le prix",
       "Wifi haut débit",
+      "Stationnement gratuit dans la rue, sans place réservée",
       "Smart TV dans chaque chambre",
       "Espace de travail dédié dans chaque chambre",
       "Cafetière à grain",

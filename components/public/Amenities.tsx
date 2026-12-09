@@ -7,6 +7,7 @@ const ICONS: React.ReactNode[] = [
   <LinensIcon key="linens" />,
   <CleaningIcon key="cleaning" />,
   <WifiIcon key="wifi" />,
+  <ParkingIcon key="parking" />,
   <TvIcon key="tv" />,
   <DeskIcon key="desk" />,
   <CoffeeIcon key="coffee" />,
@@ -63,6 +64,14 @@ function WifiIcon() {
   return (
     <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+    </svg>
+  );
+}
+function ParkingIcon() {
+  return (
+    <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <rect x="3.75" y="3.75" width="16.5" height="16.5" rx="2.25" strokeWidth={1.5} />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.75 16.5v-9h3a2.25 2.25 0 010 4.5h-3" />
     </svg>
   );
 }

@@ -1,8 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslation } from "@/lib/i18n";
 
-export default function PropertyHeader() {
+/** Phrase « Week-end à partir de … tarif direct », calculée côté serveur par la page. */
+export interface PriceLead {
+  text: string;
+  href: string;
+}
+
+export default function PropertyHeader({ priceLead }: { priceLead?: PriceLead }) {
   const { t } = useTranslation();
 
   return (
@@ -52,6 +59,13 @@ export default function PropertyHeader() {
           {t.propertyHeader.area}
         </span>
       </div>
+      {priceLead && (
+        <p className="mt-4 text-sm text-foreground">
+          <Link href={priceLead.href} className="underline underline-offset-2 hover:text-primary">
+            {priceLead.text}
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

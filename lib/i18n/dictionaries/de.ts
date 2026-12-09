@@ -101,6 +101,7 @@ Zwei Zimmer verfügen zusätzlich über ein Einzel-Schlafsofa: Das Haus beherber
       "Bettwäsche und Handtücher im Preis enthalten",
       "Endreinigung im Preis enthalten",
       "Highspeed-WLAN",
+      "Kostenloses Parken auf der Straße, ohne reservierten Stellplatz",
       "Smart-TV in jedem Zimmer",
       "Dedizierter Arbeitsplatz in jedem Zimmer",
       "Kaffeevollautomat",

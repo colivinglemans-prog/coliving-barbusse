@@ -101,6 +101,7 @@ Dos de las habitaciones cuentan además con un sofá cama individual: la casa ac
       "Sábanas y toallas incluidas en el precio",
       "Limpieza final incluida en el precio",
       "Wi-Fi de alta velocidad",
+      "Aparcamiento gratuito en la calle, sin plaza reservada",
       "Smart TV en cada habitación",
       "Espacio de trabajo dedicado en cada habitación",
       "Cafetera de grano",
