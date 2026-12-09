@@ -10,6 +10,20 @@ import type { Locale } from "@/lib/i18n";
 const WHATSAPP = "https://wa.me/33620921005";
 const EMAIL = "contact@coliving-barbusse.fr";
 
+/**
+ * Message WhatsApp pré-rempli : les trois informations qu'un devis demande, pour que le
+ * premier échange n'ait pas à les réclamer. wa.me l'ouvre dans la conversation, modifiable.
+ */
+const WHATSAPP_TEXT: Record<Lang, string> = {
+  fr: "Bonjour, je prépare un séminaire au Coliving Barbusse.\nDates : \nNombre de personnes : \nFacture au nom de : ",
+  en: "Hello, I am planning a seminar at Coliving Barbusse.\nDates: \nNumber of people: \nInvoice to: ",
+  it: "Buongiorno, sto organizzando un seminario al Coliving Barbusse.\nDate: \nNumero di persone: \nFattura intestata a: ",
+  de: "Guten Tag, ich plane ein Seminar im Coliving Barbusse.\nReisedaten: \nAnzahl der Personen: \nRechnung an: ",
+  es: "Hola, estoy preparando un seminario en el Coliving Barbusse.\nFechas: \nNúmero de personas: \nFactura a nombre de: ",
+};
+
+const whatsappHref = (locale: Lang) => `${WHATSAPP}?text=${encodeURIComponent(WHATSAPP_TEXT[locale])}`;
+
 type Lang = Locale;
 
 /**
@@ -458,7 +472,7 @@ export default async function Seminaires({
             </p>
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
               <a
-                href={WHATSAPP}
+                href={whatsappHref(locale)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-dark"
@@ -633,7 +647,7 @@ export default async function Seminaires({
         </p>
         <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a
-            href={WHATSAPP}
+            href={whatsappHref(locale)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-sm font-semibold text-primary transition-colors hover:bg-white/90"

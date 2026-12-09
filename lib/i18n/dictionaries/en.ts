@@ -33,7 +33,7 @@ export const en: Dictionary = {
     superhost: {
       title: "Alexandre is a Superhost",
       description: "Superhost on Airbnb since April 2024 — Superhosts are experienced, highly rated hosts who are committed to providing excellent stays.",
-      reviewsLink: "Discover 100+ reviews on my Airbnb profile",
+      reviewsLink: "Discover 100+ reviews on my Airbnb host profile",
     },
   },
   description: {
