@@ -70,7 +70,7 @@ export default function Article() {
           Treffen der Oldtimer.
         </li>
         <li>
-          <Link href="/de/blog/24-heures-camions-le-mans">Die 24 Stunden der Lkw</Link>, im
+          <Link href="/de/blog/24-heures-camions-le-mans-2027">Die 24 Stunden der Lkw</Link>, im
           September: das familienfreundlichste und günstigste Format.
         </li>
       </ul>

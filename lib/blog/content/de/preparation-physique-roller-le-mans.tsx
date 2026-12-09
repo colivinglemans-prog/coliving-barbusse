@@ -70,7 +70,7 @@ export default function Article() {
       <h2>Die 24 Heures Rollers, im Team</h2>
       <p>
         Im Juli finden auf dem Circuit Bugatti die{" "}
-        <Link href="/de/blog/24-heures-rollers-le-mans">24 Heures Rollers</Link> statt. Ein
+        <Link href="/de/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers</Link> statt. Ein
         Staffelteam, das im Haus wohnt, 4,7 km von der Strecke entfernt, kann:
       </p>
       <ul>

@@ -158,7 +158,7 @@ export default function Article() {
         <li>
           <strong>The Bugatti circuit</strong>, 4.7 km from the house, open to non-motorised
           athletes during the{" "}
-          <Link href="/en/blog/24-heures-rollers-le-mans">24 Heures Rollers</Link> and the 24
+          <Link href="/en/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers</Link> and the 24
           Heures Vélo, at the end of August.
         </li>
         <li>

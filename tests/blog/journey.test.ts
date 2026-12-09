@@ -67,9 +67,9 @@ describe("liste du blog", () => {
   it("les événements à venir aux dates officielles ouvrent la liste, dans l'ordre du calendrier", () => {
     const sorted = sortForList(listed, TODAY);
     expect(sorted.slice(0, 3).map((p) => p.slug)).toEqual([
+      "superbike-le-mans-2027",
       "24-heures-moto-le-mans-2027",
       "motogp-france-le-mans-2027",
-      "ou-se-loger-24h-du-mans-2027",
     ]);
   });
 
@@ -93,9 +93,9 @@ describe("accueil", () => {
     const home = homeSelection(TODAY);
     expect(home).toHaveLength(6);
     expect(home.slice(0, 3).map((p) => p.slug)).toEqual([
+      "superbike-le-mans-2027",
       "24-heures-moto-le-mans-2027",
       "motogp-france-le-mans-2027",
-      "ou-se-loger-24h-du-mans-2027",
     ]);
     expect(home.slice(3).every((p) => p.journey.includes("groupe") || p.seriesLead)).toBe(true);
     expect(home.some((p) => p.supersededBy || isPastEvent(p, TODAY))).toBe(false);

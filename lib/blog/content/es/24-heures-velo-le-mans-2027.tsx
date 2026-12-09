@@ -199,7 +199,7 @@ export default function Article() {
       </blockquote>
       <p>
         ¿Usted prefiere las ruedas de los patines? Vea también nuestro artículo sobre las{" "}
-        <Link href="/es/blog/24-heures-rollers-le-mans">24 Heures Rollers de Le Mans</Link>.
+        <Link href="/es/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers de Le Mans</Link>.
       </p>
 
       <p>

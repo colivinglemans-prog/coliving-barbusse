@@ -68,7 +68,7 @@ export default function Article() {
           rendez-vous des voitures de collection.
         </li>
         <li>
-          <Link href="/fr/blog/24-heures-camions-le-mans">Les 24 Heures Camions</Link>, en
+          <Link href="/fr/blog/24-heures-camions-le-mans-2027">Les 24 Heures Camions</Link>, en
           septembre : le format le plus familial et le plus abordable.
         </li>
       </ul>

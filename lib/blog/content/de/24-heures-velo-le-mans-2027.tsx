@@ -198,7 +198,7 @@ export default function Article() {
       </blockquote>
       <p>
         Sie sind eher auf Rollen unterwegs? Lesen Sie auch unseren Artikel über die{" "}
-        <Link href="/de/blog/24-heures-rollers-le-mans">24 Heures Rollers in Le Mans</Link>.
+        <Link href="/de/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers in Le Mans</Link>.
       </p>
 
       <p>

@@ -69,7 +69,7 @@ export default function Article() {
           l'appuntamento delle auto storiche.
         </li>
         <li>
-          <Link href="/it/blog/24-heures-camions-le-mans">La 24 Ore Camion</Link>, a
+          <Link href="/it/blog/24-heures-camions-le-mans-2027">La 24 Ore Camion</Link>, a
           settembre: il formato più adatto alle famiglie e il più economico.
         </li>
       </ul>

@@ -192,7 +192,7 @@ export default function Article() {
       </blockquote>
       <p>
         Vous venez plutôt sur roulettes ? Voir aussi notre article sur les{" "}
-        <Link href="/fr/blog/24-heures-rollers-le-mans">24 Heures Rollers du Mans</Link>.
+        <Link href="/fr/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers du Mans</Link>.
       </p>
 
       <p>

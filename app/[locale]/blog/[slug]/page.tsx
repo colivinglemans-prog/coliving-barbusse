@@ -27,6 +27,55 @@ import type { Locale } from "@/lib/i18n";
 type ContentLoader = () => Promise<{ default: React.ComponentType }>;
 
 const CONTENT: Record<string, Record<Locale, ContentLoader>> = {
+  "24-heures-camions-le-mans-2027": {
+    fr: () => import("@/lib/blog/content/fr/24-heures-camions-le-mans-2027"),
+    en: () => import("@/lib/blog/content/en/24-heures-camions-le-mans-2027"),
+    it: () => import("@/lib/blog/content/it/24-heures-camions-le-mans-2027"),
+    de: () => import("@/lib/blog/content/de/24-heures-camions-le-mans-2027"),
+    es: () => import("@/lib/blog/content/es/24-heures-camions-le-mans-2027"),
+  },
+  "porsche-sprint-challenge-le-mans-2027": {
+    fr: () => import("@/lib/blog/content/fr/porsche-sprint-challenge-le-mans-2027"),
+    en: () => import("@/lib/blog/content/en/porsche-sprint-challenge-le-mans-2027"),
+    it: () => import("@/lib/blog/content/it/porsche-sprint-challenge-le-mans-2027"),
+    de: () => import("@/lib/blog/content/de/porsche-sprint-challenge-le-mans-2027"),
+    es: () => import("@/lib/blog/content/es/porsche-sprint-challenge-le-mans-2027"),
+  },
+  "24-heures-rollers-le-mans-2027": {
+    fr: () => import("@/lib/blog/content/fr/24-heures-rollers-le-mans-2027"),
+    en: () => import("@/lib/blog/content/en/24-heures-rollers-le-mans-2027"),
+    it: () => import("@/lib/blog/content/it/24-heures-rollers-le-mans-2027"),
+    de: () => import("@/lib/blog/content/de/24-heures-rollers-le-mans-2027"),
+    es: () => import("@/lib/blog/content/es/24-heures-rollers-le-mans-2027"),
+  },
+  "karting-le-mans-2027": {
+    fr: () => import("@/lib/blog/content/fr/karting-le-mans-2027"),
+    en: () => import("@/lib/blog/content/en/karting-le-mans-2027"),
+    it: () => import("@/lib/blog/content/it/karting-le-mans-2027"),
+    de: () => import("@/lib/blog/content/de/karting-le-mans-2027"),
+    es: () => import("@/lib/blog/content/es/karting-le-mans-2027"),
+  },
+  "23h60-le-mans-2027": {
+    fr: () => import("@/lib/blog/content/fr/23h60-le-mans-2027"),
+    en: () => import("@/lib/blog/content/en/23h60-le-mans-2027"),
+    it: () => import("@/lib/blog/content/it/23h60-le-mans-2027"),
+    de: () => import("@/lib/blog/content/de/23h60-le-mans-2027"),
+    es: () => import("@/lib/blog/content/es/23h60-le-mans-2027"),
+  },
+  "superbike-le-mans-2027": {
+    fr: () => import("@/lib/blog/content/fr/superbike-le-mans-2027"),
+    en: () => import("@/lib/blog/content/en/superbike-le-mans-2027"),
+    it: () => import("@/lib/blog/content/it/superbike-le-mans-2027"),
+    de: () => import("@/lib/blog/content/de/superbike-le-mans-2027"),
+    es: () => import("@/lib/blog/content/es/superbike-le-mans-2027"),
+  },
+  "trophee-tourisme-endurance-le-mans-2027": {
+    fr: () => import("@/lib/blog/content/fr/trophee-tourisme-endurance-le-mans-2027"),
+    en: () => import("@/lib/blog/content/en/trophee-tourisme-endurance-le-mans-2027"),
+    it: () => import("@/lib/blog/content/it/trophee-tourisme-endurance-le-mans-2027"),
+    de: () => import("@/lib/blog/content/de/trophee-tourisme-endurance-le-mans-2027"),
+    es: () => import("@/lib/blog/content/es/trophee-tourisme-endurance-le-mans-2027"),
+  },
   "preparation-physique-karting-le-mans": {
     fr: () => import("@/lib/blog/content/fr/preparation-physique-karting-le-mans"),
     en: () => import("@/lib/blog/content/en/preparation-physique-karting-le-mans"),

@@ -69,7 +69,7 @@ export default function Article() {
           classic-car gathering.
         </li>
         <li>
-          <Link href="/en/blog/24-heures-camions-le-mans">The 24 Hours of Trucks</Link>, in
+          <Link href="/en/blog/24-heures-camions-le-mans-2027">The 24 Hours of Trucks</Link>, in
           September: the most family-friendly and affordable format.
         </li>
       </ul>

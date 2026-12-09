@@ -190,7 +190,7 @@ export default function Article() {
       </blockquote>
       <p>
         Coming on wheels of a different kind? See also our article on the{" "}
-        <Link href="/en/blog/24-heures-rollers-le-mans">24 Heures Rollers in Le Mans</Link>.
+        <Link href="/en/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers in Le Mans</Link>.
       </p>
 
       <p>

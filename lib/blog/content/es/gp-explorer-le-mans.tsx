@@ -68,7 +68,7 @@ export default function Article() {
           de los coches clásicos.
         </li>
         <li>
-          <Link href="/es/blog/24-heures-camions-le-mans">Las 24 Horas de Camiones</Link>, en
+          <Link href="/es/blog/24-heures-camions-le-mans-2027">Las 24 Horas de Camiones</Link>, en
           septiembre: el formato más familiar y más asequible.
         </li>
       </ul>

@@ -66,7 +66,7 @@ export default function Article() {
       <h2>La 24 Heures Rollers, in squadra</h2>
       <p>
         A luglio il circuito Bugatti ospita la{" "}
-        <Link href="/it/blog/24-heures-rollers-le-mans">24 Heures Rollers</Link>. Una squadra a
+        <Link href="/it/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers</Link>. Una squadra a
         staffetta che alloggia in casa, a 4,7 km dal circuito, può:
       </p>
       <ul>

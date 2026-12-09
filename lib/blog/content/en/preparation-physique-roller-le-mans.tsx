@@ -67,7 +67,7 @@ export default function Article() {
       <h2>The 24 Heures Rollers, as a team</h2>
       <p>
         In July, the Bugatti circuit hosts the{" "}
-        <Link href="/en/blog/24-heures-rollers-le-mans">24 Heures Rollers</Link>. A relay team
+        <Link href="/en/blog/24-heures-rollers-le-mans-2027">24 Heures Rollers</Link>. A relay team
         staying at the house, 4.7 km from the circuit, can:
       </p>
       <ul>
