@@ -164,8 +164,8 @@ export default function Article() {
         <li>
           <strong>El material, los camiones y los remolques se quedan en el paddock.</strong> En
           la casa no hay sitio para camiones, remolques ni furgonetas, y los coches aparcan
-          gratis en la calle, sin plaza reservada. Durante los grandes eventos las calles se
-          llenan: limite el número de vehículos.
+          gratis en la calle, sin plaza reservada. La calle no está más llena los días de evento,
+          pero para un equipo numeroso, limite el número de vehículos.
         </li>
       </ul>
 

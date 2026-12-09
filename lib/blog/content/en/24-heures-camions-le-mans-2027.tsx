@@ -192,8 +192,8 @@ export default function Article() {
         </li>
         <li>
           <strong>By car</strong>: free street parking, with no parking disc or pay-and-display,
-          but no reserved or guaranteed space: the streets fill up during major events, so
-          car-sharing helps. The house has no space for a truck or a trailer. No need to worry
+          but no reserved or guaranteed space. The street is no busier on event days, but parking
+          many cars is still awkward, so car-sharing helps. The house has no space for a truck or a trailer. No need to worry
           for Truck Show participants: the decorated trucks stay on display inside the circuit
           all weekend.
         </li>

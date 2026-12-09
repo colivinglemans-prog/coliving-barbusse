@@ -143,8 +143,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Parking</strong>: free on the street, no permit or meter, but no reserved or
-          guaranteed space. Streets fill up during big events: train, tram and car-sharing
-          remain the easiest.
+          guaranteed space. The street is no busier during the 24 Hours, but for a group, train,
+          tram and car-sharing remain the easiest.
         </li>
       </ul>
 
@@ -209,8 +209,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Check the parking situation</strong>: at our house it is free on the street,
-          but with no reserved or guaranteed space, and streets fill up during the event.
-          Train, tram or car-sharing are the better choice.
+          but with no reserved or guaranteed space. The street stays quiet during the event, but
+          a group will struggle to park many cars: train, tram or car-sharing are the better choice.
         </li>
         <li>
           <strong>Compare per-person cost</strong>: a large house often beats hotels from 6

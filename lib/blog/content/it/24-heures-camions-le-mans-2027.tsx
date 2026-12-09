@@ -196,8 +196,8 @@ export default function Article() {
         </li>
         <li>
           <strong>In auto</strong>: parcheggio gratuito in strada, senza disco orario né
-          parchimetro, ma senza posto riservato né garanzia: durante i grandi eventi le strade si
-          riempiono, il car pooling aiuta. La casa non ha alcuno spazio per un camion o un rimorchio. Nessuna preoccupazione per
+          parchimetro, ma senza posto riservato né garanzia. Nei giorni di evento la via non è più
+          affollata, ma parcheggiare molte auto resta difficile: il car pooling aiuta. La casa non ha alcuno spazio per un camion o un rimorchio. Nessuna preoccupazione per
           i partecipanti al Truck Show: i camion decorati restano esposti all&apos;interno del
           circuito per tutto il weekend.
         </li>

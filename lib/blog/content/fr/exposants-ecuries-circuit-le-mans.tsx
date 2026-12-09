@@ -163,8 +163,8 @@ export default function Article() {
         <li>
           <strong>Le matériel, les camions et les remorques restent au paddock.</strong> Il n'y
           a aucun emplacement pour camion, remorque ou van à la maison, et le stationnement des
-          voitures se fait gratuitement dans la rue, sans place réservée. Pendant les grands
-          événements, les rues se remplissent : limitez le nombre de véhicules.
+          voitures se fait gratuitement dans la rue, sans place réservée. La rue n'est pas plus
+          chargée les jours d'événement, mais pour une équipe nombreuse, limitez le nombre de véhicules.
         </li>
       </ul>
 

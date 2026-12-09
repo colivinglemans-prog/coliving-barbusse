@@ -161,8 +161,8 @@ export default function Article() {
         <li>
           <strong>Equipment, lorries and trailers stay in the paddock.</strong> There is no
           room at all for a lorry, trailer or van at the house, and cars park for free on the
-          street, with no reserved space. During major events the streets fill up: keep the
-          number of vehicles to a minimum.
+          street, with no reserved space. The street is no busier on event days, but for a large
+          team, keep the number of vehicles to a minimum.
         </li>
       </ul>
 

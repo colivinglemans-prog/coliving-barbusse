@@ -148,8 +148,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Parcheggio</strong>: gratuito in strada, senza disco orario né parchimetro, ma
-          senza posto riservato né garantito. Le strade si riempiono durante i grandi eventi:
-          treno, tram e car sharing restano le soluzioni più semplici.
+          senza posto riservato né garantito. Durante la 24 Ore la via non è più affollata, ma per
+          un gruppo treno, tram e car sharing restano le soluzioni più semplici.
         </li>
       </ul>
 
@@ -218,8 +218,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Verifica le condizioni di parcheggio</strong>: da noi è gratuito in strada,
-          ma senza posto riservato né garantito, e le strade si riempiono durante l'evento.
-          Meglio il treno, il tram o il car sharing.
+          ma senza posto riservato né garantito. Durante l'evento la via resta tranquilla, ma per
+          un gruppo parcheggiare molte auto è difficile: meglio il treno, il tram o il car sharing.
         </li>
         <li>
           <strong>Confronta il costo a persona</strong>: una grande casa batte spesso

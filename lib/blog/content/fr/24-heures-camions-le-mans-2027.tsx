@@ -196,8 +196,8 @@ export default function Article() {
         </li>
         <li>
           <strong>En voiture</strong> : stationnement gratuit dans la rue, sans disque ni
-          horodateur, mais sans place réservée ni garantie : les rues se remplissent pendant
-          les grands événements, le covoiturage aide. La maison n'a aucun emplacement pour un camion ou une remorque. Pas d'inquiétude pour
+          horodateur, mais sans place réservée ni garantie. La rue n'est pas plus chargée les jours
+          d'événement, mais garer beaucoup de voitures reste difficile : le covoiturage aide. La maison n'a aucun emplacement pour un camion ou une remorque. Pas d'inquiétude pour
           les participants au Truck Show : les camions décorés restent exposés dans l'enceinte
           du circuit tout le week-end.
         </li>

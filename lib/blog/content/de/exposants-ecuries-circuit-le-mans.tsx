@@ -162,8 +162,8 @@ export default function Article() {
         <li>
           <strong>Material, Lkw und Anhänger bleiben im Fahrerlager.</strong> Am Haus gibt es
           keinen Platz für Lkw, Anhänger oder Transporter, und Autos parken kostenlos auf der
-          Straße, ohne reservierten Stellplatz. Bei großen Veranstaltungen füllen sich die
-          Straßen: Beschränken Sie die Zahl der Fahrzeuge.
+          Straße, ohne reservierten Stellplatz. An Veranstaltungstagen ist die Straße nicht voller,
+          für ein großes Team gilt aber: Beschränken Sie die Zahl der Fahrzeuge.
         </li>
       </ul>
 

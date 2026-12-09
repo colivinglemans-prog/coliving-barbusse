@@ -130,7 +130,8 @@ export default function Article() {
         <li>
           <strong>In auto o in minibus</strong>: parcheggio gratuito in strada, senza disco
           orario né parchimetro, ma <strong>senza posto riservato</strong> e senza spazio per
-          camion, rimorchio o furgone grande. Durante i grandi eventi le strade si riempiono.
+          camion, rimorchio o furgone grande. Nei giorni di evento la via non è più affollata, ma
+          parcheggiare molti veicoli resta difficile: meglio limitarne il numero.
         </li>
         <li>
           <strong>In tram</strong>: il tram T1, all&apos;altezza della stazione (15 minuti a

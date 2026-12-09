@@ -152,8 +152,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Aparcamiento</strong>: gratuito en la calle, sin disco ni parquímetro, pero
-          sin plaza reservada ni garantizada. Las calles se llenan durante los grandes
-          eventos: el tren, el tranvía y el coche compartido siguen siendo lo más sencillo.
+          sin plaza reservada ni garantizada. La calle no está más llena durante las 24 Horas,
+          pero para un grupo, el tren, el tranvía y el coche compartido siguen siendo lo más sencillo.
         </li>
       </ul>
 
@@ -220,8 +220,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Comprueba las condiciones de aparcamiento</strong>: en nuestra casa es gratuito
-          en la calle, pero sin plaza reservada ni garantizada, y las calles se llenan durante
-          el evento. Mejor el tren, el tranvía o el coche compartido.
+          en la calle, pero sin plaza reservada ni garantizada. La calle sigue tranquila durante
+          el evento, pero un grupo aparcará difícilmente muchos coches: mejor el tren, el tranvía o el coche compartido.
         </li>
         <li>
           <strong>Compara el coste por persona</strong>: una gran casa suele ganar al

@@ -131,8 +131,8 @@ export default function Article() {
         <li>
           <strong>Mit dem Auto oder Kleinbus</strong>: Parken kostenlos auf der Straße, ohne
           Parkscheibe oder Parkuhr, aber <strong>ohne reservierten Stellplatz</strong> und ohne
-          Platz für Lkw, Anhänger oder großen Transporter. Bei großen Veranstaltungen füllen
-          sich die Straßen.
+          Platz für Lkw, Anhänger oder großen Transporter. An Veranstaltungstagen ist die Straße
+          nicht voller, viele Fahrzeuge unterzubringen bleibt aber schwierig: lieber weniger mitbringen.
         </li>
         <li>
           <strong>Mit der Straßenbahn</strong>: Die Linie T1 am Bahnhof (15 Gehminuten) fährt

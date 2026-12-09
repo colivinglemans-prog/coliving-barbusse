@@ -152,8 +152,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Parken</strong>: kostenlos auf der Straße, ohne Parkscheibe oder Parkuhr,
-          aber ohne reservierten oder garantierten Platz. Bei großen Veranstaltungen füllen
-          sich die Straßen: Zug, Straßenbahn und Fahrgemeinschaften bleiben am einfachsten.
+          aber ohne reservierten oder garantierten Platz. Während der 24 Stunden ist die Straße
+          nicht voller, für eine Gruppe bleiben Zug, Straßenbahn und Fahrgemeinschaften aber am einfachsten.
         </li>
       </ul>
 
@@ -220,8 +220,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Prüfen Sie die Parkmöglichkeiten</strong>: Bei uns parken Sie kostenlos auf
-          der Straße, aber ohne reservierten oder garantierten Platz, und die Straßen füllen
-          sich während der Veranstaltung. Nehmen Sie lieber Zug, Straßenbahn oder eine Fahrgemeinschaft.
+          der Straße, aber ohne reservierten oder garantierten Platz. Die Straße bleibt während der
+          Veranstaltung ruhig, viele Autos unterzubringen ist für eine Gruppe aber schwierig: Nehmen Sie lieber Zug, Straßenbahn oder eine Fahrgemeinschaft.
         </li>
         <li>
           <strong>Vergleichen Sie die Kosten pro Person</strong>: Ein großes Haus schlägt

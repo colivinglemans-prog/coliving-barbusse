@@ -127,7 +127,8 @@ export default function Article() {
         <li>
           <strong>By car or minibus</strong>: free street parking, no parking disc or meter,
           but <strong>no reserved space</strong> and no room for a lorry, a trailer or a large
-          van. The streets fill up during major events.
+          van. The street is no busier on event days, but parking many vehicles is still
+          awkward: keep their number down.
         </li>
         <li>
           <strong>By tram</strong>: the T1 tram, at the station (a 15-minute walk), runs

@@ -130,8 +130,8 @@ export default function Article() {
         <li>
           <strong>En voiture ou en minibus</strong> : stationnement gratuit dans la rue, sans
           disque ni horodateur, mais <strong>sans place réservée</strong> et sans emplacement
-          pour camion, remorque ou grand van. Les rues se remplissent pendant les grands
-          événements.
+          pour camion, remorque ou grand van. La rue n'est pas plus chargée les jours d'événement,
+          mais garer beaucoup de véhicules reste difficile : limitez-en le nombre.
         </li>
         <li>
           <strong>En tram</strong> : le tramway T1, au niveau de la gare (15 minutes à pied),

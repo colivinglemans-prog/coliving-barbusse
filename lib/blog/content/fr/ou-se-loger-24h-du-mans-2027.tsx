@@ -150,8 +150,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Stationnement</strong> : gratuit dans la rue, sans disque ni horodateur, mais
-          sans place réservée ni garantie. Les rues se remplissent pendant les grands
-          événements : le train, le tram et le covoiturage restent les plus simples.
+          sans place réservée ni garantie. La rue n'est pas plus chargée pendant les 24 Heures,
+          mais pour un groupe, le train, le tram et le covoiturage restent les plus simples.
         </li>
       </ul>
 
@@ -218,8 +218,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Vérifiez les conditions de stationnement</strong> : chez nous, il est gratuit
-          dans la rue, mais sans place réservée ni garantie, et les rues se remplissent pendant
-          l'événement. Privilégiez le train, le tram ou le covoiturage.
+          dans la rue, mais sans place réservée ni garantie. La rue reste calme pendant
+          l'événement, mais un groupe garera difficilement beaucoup de voitures : privilégiez le train, le tram ou le covoiturage.
         </li>
         <li>
           <strong>Comparez le coût par personne</strong> : une grande maison bat souvent

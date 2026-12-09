@@ -131,7 +131,8 @@ export default function Article() {
         <li>
           <strong>En coche o en minibús</strong>: aparcamiento gratuito en la calle, sin disco
           ni parquímetro, pero <strong>sin plaza reservada</strong> y sin sitio para camión,
-          remolque o furgoneta grande. Las calles se llenan durante los grandes eventos.
+          remolque o furgoneta grande. La calle no está más llena los días de evento, pero aparcar
+          muchos vehículos sigue siendo difícil: mejor limitar su número.
         </li>
         <li>
           <strong>En tranvía</strong>: el tranvía T1, a la altura de la estación (15 minutos a

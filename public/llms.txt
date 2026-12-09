@@ -43,7 +43,7 @@ Les mêmes outils (`get_property_info`, `check_availability`, `get_quote`, `find
 - Circuit Bugatti et circuit des 24 Heures à moins de 5 km
 - Zones d'activités du sud du Mans (Technopole Université, zone Sud) à moins de 10 min en voiture
 - Cité Plantagenêt (vieux Mans) à 15 min en tram ; parc du Gué de Maulny (10 ha) à 5 min à pied
-- **Stationnement** : gratuit dans la rue, sans disque ni horodateur, mais **aucune place réservée ni garantie**, et aucun emplacement pour camion ou remorque. Les rues se remplissent pendant les grands événements : privilégier le train, le tram ou le covoiturage.
+- **Stationnement** : gratuit dans la rue, sans disque ni horodateur, mais **aucune place réservée ni garantie**, et aucun emplacement pour camion ou remorque. Le stationnement reste le même les jours d'événement (pas d'affluence particulière dans la rue), mais un grand groupe venu avec beaucoup de voitures aura du mal à toutes les garer : limiter le nombre de véhicules, privilégier le train, le tram ou le covoiturage.
 
 ## Équipements
 

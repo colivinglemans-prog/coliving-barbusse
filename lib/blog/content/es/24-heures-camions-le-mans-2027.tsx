@@ -195,8 +195,8 @@ export default function Article() {
         </li>
         <li>
           <strong>En coche</strong>: aparcamiento gratuito en la calle, sin disco ni parquímetro,
-          pero sin plaza reservada ni garantizada: las calles se llenan durante los grandes
-          eventos, y compartir coche ayuda. La casa no tiene ningún sitio para un camión o un remolque. Sin
+          pero sin plaza reservada ni garantizada. La calle no está más llena los días de evento,
+          pero aparcar muchos coches sigue siendo difícil: compartir coche ayuda. La casa no tiene ningún sitio para un camión o un remolque. Sin
           preocupación para los participantes del Truck Show: los camiones decorados permanecen
           expuestos en el recinto del circuito todo el fin de semana.
         </li>

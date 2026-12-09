@@ -166,8 +166,8 @@ export default function Article() {
         <li>
           <strong>Materiale, camion e rimorchi restano al paddock.</strong> Alla casa non
           c&apos;è alcuno spazio per camion, rimorchi o furgoni, e le auto si parcheggiano
-          gratuitamente in strada, senza posto riservato. Durante i grandi eventi le strade si
-          riempiono: limitate il numero di veicoli.
+          gratuitamente in strada, senza posto riservato. Nei giorni di evento la via non è più
+          affollata, ma per una squadra numerosa limitate il numero di veicoli.
         </li>
       </ul>
 

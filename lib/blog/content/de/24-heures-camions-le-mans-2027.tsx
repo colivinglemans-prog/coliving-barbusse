@@ -198,8 +198,8 @@ export default function Article() {
         </li>
         <li>
           <strong>Mit dem Auto</strong>: kostenloses Parken auf der Straße, ohne Parkscheibe oder
-          Parkuhr, aber ohne reservierten oder garantierten Stellplatz: Bei Großveranstaltungen
-          füllen sich die Straßen, Fahrgemeinschaften helfen. Das Haus hat keinerlei Platz für einen Lkw oder Anhänger. Keine Sorge für
+          Parkuhr, aber ohne reservierten oder garantierten Stellplatz. An Veranstaltungstagen ist
+          die Straße nicht voller, viele Autos unterzubringen bleibt aber schwierig: Fahrgemeinschaften helfen. Das Haus hat keinerlei Platz für einen Lkw oder Anhänger. Keine Sorge für
           die Teilnehmer der Truck Show: Die geschmückten Trucks bleiben das ganze Wochenende auf
           dem Gelände der Rennstrecke ausgestellt.
         </li>
