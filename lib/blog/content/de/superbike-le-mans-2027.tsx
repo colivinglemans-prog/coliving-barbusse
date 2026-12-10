@@ -151,7 +151,7 @@ export default function Article() {
 
       <h2>Sie kamen als Team</h2>
       <blockquote className="my-6 border-l-4 border-primary pl-4 italic">
-        „Wir haben uns sehr wohl gefühlt und waren sehr zufrieden mit unserer Unterkunft. Ich
+        „Super Gastgeber, top Unterkunft, alles war perfekt für ein Team von 9 Personen! Ich
         empfehle es zu 200% weiter. Danke für Ihre Gastfreundschaft.“ — Loic, April 2026
       </blockquote>
       <blockquote className="my-6 border-l-4 border-primary pl-4 italic">
