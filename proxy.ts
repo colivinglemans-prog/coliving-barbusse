@@ -114,5 +114,14 @@ export const config = {
     "/dashboard",
     "/dashboard/:path*",
     "/api/dashboard/:path*",
+    // Chemins encodés (socle v4.2.0, 2026-12-11) : recopie littérale de `ENCODED_PATH_MATCHERS`
+    // (`@sejour/socle/lib/proxy`), Next n'acceptant qu'une constante ici. Next compare le matcher
+    // au chemin **brut** : sans eux, `/dashboard%2Fstats`, `/dashboard%5Cfiscal`,
+    // `/%64ashboard/invoices` ou `….rsc` rendaient la coquille du dashboard sans cookie. Le proxy
+    // les classe sur le chemin décodé (`classifyPath`) et refuse en 400 un chemin protégé fabriqué.
+    // Ordre : percent-encoding ou `\` (hors chunks `/_next/static/`), segment `.`/`..`, segment vide.
+    "/((?!_next/static/).*[%\\\\].*)",
+    "/((?:.*/)?\\.\\.?(?:/.*)?)",
+    "/((?:.*/)?/.*)",
   ],
 };

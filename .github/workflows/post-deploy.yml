@@ -8,6 +8,14 @@
 # échec est un retour au développeur, pas une panne du site.
 #
 # Workflow du socle appelé par SHA (v3.10.0), secrets passés un par un, jamais `inherit`.
+#
+# Socle v4.2.0 (2026-12-11) : l'environnement du déploiement est transmis au moteur
+# (`environment`). Hors production, les contrôles qui interrogent Beds24 sont sautés, et le jeton
+# de supervision Beds24 n'est même plus transmis : un post-deploy preview et un production lancés
+# ensemble épuisaient le quota de 5 min de Beds24 (constaté chez Albiez). Un `workflow_dispatch`
+# n'a pas d'environnement : il tourne lui aussi sans jeton (`calendar.matchesBeds24` en `skip`).
+# Le workflow v4.2.0 pose `DEPLOY_CONFIRM_AFTER=2` : un contrôle bloquant doit échouer deux
+# passages de suite avant l'issue `surveillance-ko` et ntfy.
 
 name: post-deploy
 
@@ -35,10 +43,13 @@ jobs:
       contents: read
       issues: write
       actions: read
-    uses: colivinglemans-prog/sejour-socle/.github/workflows/deploy-checks.yml@a9ed8926489e5707e02496413c3db8758af0f9fb # v3.32.0
+    uses: colivinglemans-prog/sejour-socle/.github/workflows/deploy-checks.yml@f5165f9da751b2c38ddd71accc1a3d60e9e01b60 # v4.2.0
     with:
       site_name: Coliving Barbusse
       level: full
+      # Même source que `base_url`, `alert` et `concurrency` : `deployment.environment`
+      # (« Production » ou « Preview »). Vide en `workflow_dispatch` : comportement d'avant v4.2.0.
+      environment: ${{ github.event.deployment.environment || '' }}
       # En production, on teste le vrai domaine : l'URL du déploiement (`…vercel.app`) sauterait
       # les contrôles réservés au domaine (apex → www, robots d'IA). Écrit en toutes lettres :
       # `cond && '' || x` rendrait toujours `x`, la chaîne vide étant fausse.
@@ -46,7 +57,8 @@ jobs:
       alert: ${{ github.event.deployment.environment == 'Production' }}
       run_label: deploy-${{ github.event.deployment.id || github.run_id }}
     secrets:
-      BEDS24_MONITOR_TOKEN: ${{ secrets.BEDS24_MONITOR_TOKEN }}
+      # Production seulement : une preview ne consomme pas le quota Beds24 de la production.
+      BEDS24_MONITOR_TOKEN: ${{ github.event.deployment.environment == 'Production' && secrets.BEDS24_MONITOR_TOKEN || '' }}
       DEPLOY_VIEWER_PASSWORD: ${{ secrets.DEPLOY_VIEWER_PASSWORD }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

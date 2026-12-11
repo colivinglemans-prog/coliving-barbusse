@@ -563,6 +563,20 @@ Les écritures du dashboard sont toutes des `fetch` relatifs : le contrôle d'`O
 `guard.deny` (403 sur une écriture d'une autre origine) ne gêne ni la page ni les crons.
 Tests : `tests/security/login.test.ts`.
 
+**Chemins encodés** (socle v4.2.0, 2026-12-11) : `/dashboard%2Fstats`, `%2Ffiscal`, `%2Finvoices`,
+`%5C…`, `/%64ashboard/…` et `….rsc` rendaient la coquille du dashboard **sans cookie** en prod
+(GET anonymes) : le matcher de Next compare le chemin brut, le proxy ne tournait pas. Le socle
+classe désormais le chemin décodé (`classifyPath`) et répond **400** à un chemin protégé fabriqué
+(admin connecté compris). Le `config.matcher` de `proxy.ts` porte en fin de liste les trois motifs
+de `ENCODED_PATH_MATCHERS`, **recopiés littéralement** : à revérifier à chaque montée du socle.
+Aucun chemin du dashboard ne contient de `/` encodé (paramètres en query string, ids numériques).
+Langue de `/` et anciennes URLs restent jugées sur le chemin brut, avant la classification.
+Workflows `post-deploy` et `surveillance` épinglés sur le SHA v4.2.0 : contrôle `security.encodedPaths`
+(`full`) et **règle des deux relevés** (alerte au 2e échec de suite) ; `post-deploy` transmet
+`environment` et ne passe `BEDS24_MONITOR_TOKEN` qu'en production (quota Beds24 épuisé chez
+Albiez par les post-deploy preview + production simultanés). La mémoire d'alertes de Barbusse
+(`lib/alert-memory.ts`) n'est pas encore migrée vers celle du socle.
+
 ## Beds24 API (v2)
 
 **Cinq tokens — un par chemin, pas par verbe.** Les trois premiers datent du 2026-09-11

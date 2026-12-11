@@ -4,6 +4,11 @@
 # un commit poussé dans le socle ne s'exécute pas avec nos secrets tant qu'on n'a pas relu et
 # changé ce SHA (socle v3.10.0). Les attendus du site sont dans `tests/deploy/site.ts`.
 #
+# Depuis le workflow v4.2.0 (2026-12-11) : règle des deux relevés (`DEPLOY_CONFIRM_AFTER=2`) — un
+# contrôle bloquant alerte au deuxième échec de suite, jamais répété, rétablissement en priorité 1 ;
+# l'état d'attente survit d'un run à l'autre dans le cache d'Actions, même sans issue ouverte.
+# Pas d'`environment` ici : c'est toujours la production, Beds24 compris.
+#
 # Deux déclencheurs : `vital` toutes les heures à :15, `full` une fois par jour à 04:40 UTC
 # (5h40 à Paris l'hiver, 6h40 l'été). Un `full` à part plutôt qu'un « passage de 6h » choisi à
 # l'heure de Paris : GitHub retarde souvent ses `cron`, et un passage de 6h15 parti après 7h aurait
@@ -71,7 +76,7 @@ jobs:
       contents: read
       issues: write
       actions: read
-    uses: colivinglemans-prog/sejour-socle/.github/workflows/deploy-checks.yml@a9ed8926489e5707e02496413c3db8758af0f9fb # v3.32.0
+    uses: colivinglemans-prog/sejour-socle/.github/workflows/deploy-checks.yml@f5165f9da751b2c38ddd71accc1a3d60e9e01b60 # v4.2.0
     with:
       site_name: Coliving Barbusse
       level: ${{ needs.niveau.outputs.level }}
