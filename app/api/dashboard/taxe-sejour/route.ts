@@ -14,23 +14,29 @@ import type { Channel } from "@sejour/socle/lib/channels";
 import { guard } from "@/lib/auth";
 
 /**
- * Les canaux dont la plateforme collecte et reverse elle-même la taxe de séjour.
+ * Qui déclare et reverse la taxe de séjour, canal par canal.
  *
- * Airbnb, Booking.com **et Abritel/Vrbo** sont tous trois des opérateurs numériques
- * intermédiaires de paiement : la collecte au réel de la taxe de séjour et son reversement à
- * la collectivité leur incombent de plein droit depuis le 1er janvier 2019 (art. L.2333-33 et
- * L.2333-34 du CGCT). Abritel manquait ici : une réservation Abritel n'apparaissait ni en
- * direct, ni en tiers collecteur, donc nulle part dans une pièce de préparation déclarative.
+ * Une plateforme ne collecte la taxe au réel que si elle est **intermédiaire de paiement**
+ * (art. L.2333-33 et L.2333-34 du CGCT) : c'est elle qui encaisse le voyageur.
+ * - **Airbnb et Booking.com** encaissent ici. Booking.com vérifié sur pièce le 11/12/2026 :
+ *   le virement d'un séjour égale le prix Beds24 moins la commission moins la ligne
+ *   « City tax », au centime. Booking garde la taxe et la reverse lui-même.
+ * - **Abritel/Vrbo n'encaisse pas** : l'hôte est payé par Stripe, il encaisse donc le séjour,
+ *   et déclare et reverse la taxe lui-même, comme pour une réservation directe. Abritel était
+ *   rangé en tiers collecteur jusqu'au 11/12/2026 (audit du 09/12, constat A1), ce qui sortait
+ *   sa taxe de la déclaration directe. Il ne doit jamais tomber nulle part : il est dans
+ *   `CANAUX_DECLARATION_DIRECTE`.
  *
  * `Autre` — cinquième valeur de `Channel` dans le socle — n'a volontairement aucune place
  * dans ce partage. `normalizeChannel` ne le renvoie jamais (une réservation non identifiée
  * est rangée en `Direct`) ; seule une donnée d'archive peut le porter. Si une telle ligne
- * arrivait ici, elle tomberait **nulle part**, exactement comme Abritel avant cette
- * correction. On ne le corrige pas par anticipation : décider si un séjour `Autre` relève du
+ * arrivait ici, elle tomberait **nulle part**. On ne le corrige pas par anticipation : décider si un séjour `Autre` relève du
  * direct ou d'un tiers collecteur suppose de savoir qui a encaissé, et cela ne s'arbitre pas
  * à l'aveugle.
  */
-const CANAUX_TIERS_COLLECTEURS: Channel[] = ["Airbnb", "Booking.com", "Abritel"];
+const CANAUX_TIERS_COLLECTEURS: Channel[] = ["Airbnb", "Booking.com"];
+/** Canaux dont l'hôte encaisse le séjour : il déclare et reverse lui-même la taxe. */
+const CANAUX_DECLARATION_DIRECTE: Channel[] = ["Direct", "Abritel"];
 
 export interface TaxeSejourResponse {
   year: number;
@@ -80,7 +86,7 @@ export async function GET(req: NextRequest) {
     // aucune délibération communale.
     .map((b) => computeTaxeSejour(b, TAXE_SEJOUR_CONFIG));
 
-  const directLines = lines.filter((l) => l.channel === "Direct");
+  const directLines = lines.filter((l) => CANAUX_DECLARATION_DIRECTE.includes(l.channel));
   const collecteesLines = lines.filter((l) => CANAUX_TIERS_COLLECTEURS.includes(l.channel));
 
   const directQuarters = groupByQuarter(directLines, year);

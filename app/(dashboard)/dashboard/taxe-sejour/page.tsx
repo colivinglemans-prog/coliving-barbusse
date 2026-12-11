@@ -126,10 +126,10 @@ export default function TaxeSejourPage() {
 
         <div className="mt-6 flex gap-2 border-b border-gray-200">
           <TabButton active={tab === "direct"} onClick={() => setTab("direct")}>
-            Saisie manuelle (Direct)
+            Saisie manuelle (Direct + Abritel)
           </TabButton>
           <TabButton active={tab === "collectees"} onClick={() => setTab("collectees")}>
-            Tiers collecteur (Airbnb / Booking / Abritel)
+            Tiers collecteur (Airbnb / Booking)
           </TabButton>
         </div>
 
@@ -450,10 +450,10 @@ function CollecteesTab({ data }: { data: TaxeSejourResponse }) {
       <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800">
         <p className="font-semibold">Déclaration simplifiée via tiers collecteur</p>
         <p className="mt-1">
-          Airbnb, Booking.com et Abritel collectent et reversent la taxe directement : les trois
-          sont des opérateurs numériques intermédiaires de paiement, tenus à cette collecte au
-          réel par les articles L.2333-33 et L.2333-34 du CGCT depuis le 1<sup>er</sup> janvier
-          2019. Dans l&apos;extranet, indique simplement les périodes où le logement a été proposé
+          Airbnb et Booking.com collectent et reversent la taxe directement : ils encaissent le
+          voyageur et sont donc intermédiaires de paiement, tenus à cette collecte au réel par
+          les articles L.2333-33 et L.2333-34 du CGCT. Abritel n&apos;encaisse pas (paiement par
+          Stripe) : ses séjours sont dans l&apos;onglet de saisie manuelle, avec les directs. Dans l&apos;extranet, indique simplement les périodes où le logement a été proposé
           sur chaque plateforme (1<sup>er</sup> janvier → 31 décembre {year} pour ce coliving
           proposé à l&apos;année).
         </p>
@@ -465,7 +465,7 @@ function CollecteesTab({ data }: { data: TaxeSejourResponse }) {
         </p>
         <p className="mt-2">
           Toutes les plateformes ne font pas transiter leur collecte par Beds24 : quand aucune
-          ligne de taxe n&apos;arrive (cas d&apos;Airbnb et d&apos;Abritel), le perçu est affiché
+          ligne de taxe n&apos;arrive (cas d&apos;Airbnb), le perçu est affiché
           &laquo; — &raquo;, c&apos;est-à-dire <strong>non renseigné</strong>, et non 0 €. Le montant
           reste à rapprocher du relevé de la plateforme.
         </p>
