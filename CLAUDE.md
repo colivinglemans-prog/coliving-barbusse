@@ -41,7 +41,7 @@ Cinq sujets ont leur référence détaillée hors de ce fichier, dans des liens 
 | Sujet | Fichier | Le lire avant de toucher ou d'expliquer |
 |---|---|---|
 | Factures PDF (LMNP) | [docs/factures.md](docs/factures.md) | `lib/invoice-config.ts`, `lib/invoice-number.ts`, `lib/stripe.ts`, `lib/taxe-sejour.ts`, `components/dashboard/InvoiceForm.tsx`, `app/(dashboard)/dashboard/invoices/**`, `app/api/dashboard/invoices/**`, `app/api/dashboard/taxe-sejour/**`, `@sejour/socle/lib/invoice-*` |
-| Fiscalité LMNP / LMP | [docs/fiscal.md](docs/fiscal.md) | `lib/fiscal.ts`, `data/fiscal/*.json`, `app/(dashboard)/dashboard/fiscal/**`, `app/api/dashboard/fiscal/**`, `@sejour/socle/lib/fiscal/*`, variables `FISCAL_*` |
+| Fiscalité LMNP / LMP | [docs/fiscal.md](docs/fiscal.md) | `lib/fiscal.ts`, variables `FISCAL_ANNEE_<année>`, `app/(dashboard)/dashboard/fiscal/**`, `app/api/dashboard/fiscal/**`, `@sejour/socle/lib/fiscal/*`, variables `FISCAL_*` |
 | Chauffage Heatzy | [docs/heatzy.md](docs/heatzy.md) | `lib/heatzy.ts`, `lib/heating-schedule.ts`, `data/heatzy-zones.json`, `app/api/dashboard/heating/**`, `app/api/cron/heating-*`, `app/(dashboard)/dashboard/heating/**`, `components/dashboard/Heating*` |
 | Eau chaude Cozytouch | [docs/cozytouch.md](docs/cozytouch.md) | `lib/cozytouch.ts`, `app/api/dashboard/water-heater/**`, `app/api/cron/water-heater-*`, `app/(dashboard)/dashboard/water-heater/**`, `components/dashboard/WaterHeaterCard.tsx` |
 | Surveillance, préparation d'arrivée, battement de cœur | [docs/surveillance.md](docs/surveillance.md) | `tests/deploy/**`, `.github/workflows/{surveillance,post-deploy}.yml`, `lib/readiness/**`, `app/api/cron/arrival-readiness`, `app/api/health/heartbeat`, `lib/heartbeat.ts`, `lib/alert-memory.ts`, toute route ouverte au viewer (`proxy.ts`) |
@@ -161,8 +161,7 @@ lib/
 data/
   reviews.json        # 34 avis (Airbnb, Booking.com et 1 Abritel/Vrbo). Champs: text + hostReply optionnel + sourceLang + translations/hostReplyTranslations pré-générées par DeepL
   heatzy-zones.json   # Config zones radiateurs + mapping Beds24
-  fiscal/
-    2026.json         # Config annuelle : biens (Barbusse + Dahlias vendu), amortissements, ARD, charges
+  fiscal/             # IGNORÉ par git depuis le 2026-12-11 : la config annuelle vit dans FISCAL_ANNEE_<année>
 public/images/
   house/              # 12 photos de la maison
   rooms/              # 9 dossiers chambre (chambre-1 à chambre-9)
@@ -683,7 +682,7 @@ un merge transparent :
 - **Merge** : [lib/bookings-archive.ts](lib/bookings-archive.ts) (`ARCHIVED_PROPERTY_IDS`, `withArchive()`) sur le mécanisme générique `createArchive`
   (`@sejour/socle/lib/archive`) : dédup par `id`, **le live gagne**, on n'injecte que les résas
   archivées absentes du live et matchant les mêmes filtres (dates + statuts). Les stats classent
-  310268 en `type:"room"` ; le fiscal garde `310268` dans `propertyIds` de `data/fiscal/2026.json`.
+  310268 en `type:"room"` ; le fiscal garde `310268` dans `propertyIds` de `FISCAL_ANNEE_2026`.
 - ⚠️ **Le merge n'est pas dans `getBookings()`** : un client d'API ne doit jamais ajouter en
   silence des lignes que l'API n'a pas renvoyées ; la fusion est exposée à ses appelants,
   comme chez Albiez (historique : docs/journal.md § Historique archivé).
@@ -1312,12 +1311,13 @@ en ligne comme archive, et une nouvelle version datée est créée à côté.
 
 Facture PDF d'un paiement (virement attendu ou paiement reçu, pré-rempli depuis Beds24 ou Stripe) depuis `/dashboard/invoices`, **admin seulement**. Mécanismes au socle (`@sejour/socle/lib/invoice-*`, `taxe-sejour`), valeurs ici (`lib/invoice-config.ts`, `lib/invoice-number.ts`, `lib/stripe.ts`, `lib/taxe-sejour.ts`).
 - ⚠️ **Numérotation continue (obligation légale)** : compteur Upstash `invoice:counter:barbusse:{année}`, incrémenté **seulement** à la génération réelle. Pour tester ou relire, toujours l'**Aperçu** (`POST …/generate?preview=1`, numéro fictif `PREVIEW_NUMBER`) : jamais de génération réelle en test.
-- ⚠️ La mention 293B est dans `INVOICE_TEMPLATE` (obligatoire au socle, sans défaut) ; variables `INVOICE_*` requises. `invoices/prefill` revérifie le rôle elle-même (elle renvoie le PIN). Dates au jour de Paris. Pas de signe moins U+2212 dans le PDF (Helvetica).
+- ⚠️ La mention 293B est dans `INVOICE_TEMPLATE` (obligatoire au socle, sans défaut) ; variables `INVOICE_*` requises. **SIREN et « EI »** (`legalIdentity`, depuis `lib/legal.ts`) et **mentions client professionnel** (`professionalTerms` : pénalités 3 × taux légal, 40 €, pas d'escompte ; imprimées si la société est renseignée) depuis le socle v4.3.0 (2026-12-11) : ne jamais les retirer.
+- **Taxe de séjour** : Airbnb et Booking.com sont tiers collecteurs ; **Abritel non** (paiement Stripe à l'hôte) : il est dans la déclaration directe (`CANAUX_DECLARATION_DIRECTE`, 2026-12-11). L'assiette est hors taxe depuis le socle v4.3.0 (historique : docs/journal.md § Factures PDF). `invoices/prefill` revérifie le rôle elle-même (elle renvoie le PIN). Dates au jour de Paris. Pas de signe moins U+2212 dans le PDF (Helvetica).
 - Détail (socle, flux, PDF, plateformes, taxe de séjour, acompte/solde, restrictions) : [docs/factures.md](docs/factures.md).
 
 ## Dashboard Fiscalité LMNP / LMP (`/dashboard/fiscal`)
 
-Estimation indicative (IR + PS/SSI, test LMP) depuis les séjours Beds24, `data/fiscal/{année}.json` et les variables `FISCAL_*` ; **ne remplace pas la déclaration** (LMNP.ai). Moteur au socle (`@sejour/socle/lib/fiscal/*`), données et accès ici (`lib/fiscal.ts`). Admin seulement.
+Estimation indicative (IR + PS/SSI, test LMP) depuis les séjours Beds24, la variable `FISCAL_ANNEE_<année>` (le JSON de l'année : biens, charges, amortissements ; **hors du dépôt public depuis le 2026-12-11**, `.env.local` + Vercel Production, socle v4.3.0 ; repli sur `data/fiscal/<année>.json`, ignoré par git) et les variables `FISCAL_*` du foyer ; **ne remplace pas la déclaration** (LMNP.ai). Moteur au socle (`@sejour/socle/lib/fiscal/*`), données et accès ici (`lib/fiscal.ts`). Admin seulement.
 - Le CA est le **brut** (`Booking.gross`), le même que `/dashboard/stats` (invariant `INV-FISCAL-1`). Défaut contractuel (réalisé + confirmé) ; `?projected=true` = simulation non opposable. Jamais les commissions dans `chargesDeductibles` (calculées depuis Beds24). Barème IR 2025 en dur, à mettre à jour.
 - Détail (contexte 2026, règles codées, configuration, UI, données 2025, restrictions) : [docs/fiscal.md](docs/fiscal.md).
 

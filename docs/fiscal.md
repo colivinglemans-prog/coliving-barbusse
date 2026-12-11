@@ -55,7 +55,16 @@ Airbnb (historique : docs/journal.md § Dashboard Fiscalité LMNP / LMP).
 
 **Commissions projetées** : `taux = commissionsRealized / caRealized` (YTD) × projectedCA. Naturellement pondéré par le mix direct / OTA.
 
-### Configuration par année (`data/fiscal/YYYY.json`)
+### Configuration par année (`FISCAL_ANNEE_YYYY`)
+
+Le JSON de l'année vit dans la variable **`FISCAL_ANNEE_<année>`** (`.env.local` + Vercel
+Production, marquée sensible), lue avant le fichier `data/fiscal/<année>.json` (socle v4.3.0,
+`loadFiscalYearConfig`). Sortie du dépôt public le 2026-12-11 (décision de l'hôte, audit du
+09/12) : ces montants n'y ont pas leur place ; l'historique git garde la version de 2026.
+Modifier une année : éditer la ligne dans `.env.local`, puis `vercel env rm` / `vercel env add`
+(Production, `--sensitive`) et redéployer. **2027 est provisoire** (charges et stock d'ARD
+repris de 2026) : en janvier 2027, y reporter le « stock de sortie » 2026 affiché par la page.
+
 
 Champs : `annee` ; `biens[]` — `id`, `nom`, `source` (`beds24` | `manuel`), `propertyIds`
 (`[303771, 310268]` pour Barbusse), `classeMeubleTourisme`, `amortissementAnnuel`,
@@ -86,5 +95,5 @@ Exemple commenté : docs/journal.md § Dashboard Fiscalité LMNP / LMP.
 ### Restrictions
 
 - `/dashboard/fiscal/**` et `/api/dashboard/fiscal/**` : `proxy.ts` bloque viewer.
-- Le moteur lit l'année demandée (`?year=`, défaut : année en cours), à condition que `data/fiscal/{année}.json` existe — seul `2026.json` existe aujourd'hui.
+- Le moteur lit l'année demandée (`?year=`, défaut : année en cours), à condition que `FISCAL_ANNEE_<année>` (ou le fichier de repli) existe — 2026 et 2027 au 2026-12-11.
 - Le barème IR coded est celui 2025 (revenus 2025 imposés 2026). À mettre à jour au moment du PLF 2026 définitif.

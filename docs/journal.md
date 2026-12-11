@@ -494,6 +494,24 @@ Beds24 arrivait « à payer » et la facture réclamait un virement à un voyage
   montant − taxe**, puis TVA 0 %, puis « Taxe de séjour », puis Total TTC (inchangé). Avant,
   la taxe était fondue dans « Location saisonnière » et comptée en HT.
 
+### Suites de l'audit du 09/12/2026 (socle v4.3.0, 2026-12-11)
+
+- **Mentions légales** : les factures ne portaient ni le SIREN ni la mention « EI » (art. 242
+  nonies A ann. II CGI, R.526-27 C. com.) : `legalIdentity`, lu dans `lib/legal.ts`, sous la
+  raison sociale et dans le pied de page. Client professionnel (champ société renseigné) :
+  pénalités à 3 fois le taux d'intérêt légal, indemnité de 40 €, pas d'escompte
+  (`professionalTerms`, choix de l'hôte du 11/12).
+- **Assiette de la taxe de séjour** : `computeTaxeSejour` prenait `price`, qui contient la
+  « City tax » de Booking.com et la ligne de taxe du direct : la taxe se calculait en partie sur
+  elle-même (≈ +11 € par an sur-déclarés, en faveur de la collectivité). Depuis v4.3.0, la ligne
+  de taxe est retirée. ⚠️ Les montants **déjà déclarés** (T1 à T3 2026) ne bougent pas chez la
+  collectivité, mais la page les recalcule plus bas : l'écart n'est pas une erreur. Ménage et
+  linge restent dans l'assiette, question posée à Le Mans Métropole.
+- **Abritel** : rangé à tort en tiers collecteur (il n'encaisse pas, l'hôte est payé par Stripe) ;
+  il passe dans la déclaration directe. Le séjour Abritel de février 2026 (≈ 37 €) était donc
+  absent de la déclaration du T1 : rectification à voir avec la collectivité. Booking.com reste
+  tiers collecteur, vérifié sur un virement du 11/12 (prix − commission − City tax = virement).
+
 ## Dashboard Fiscalité LMNP / LMP (`/dashboard/fiscal`)
 
 > **Depuis le Lot B (socle `v2.0.0`, 2026-09-13), la page lit le `Booking`, plus les lignes de

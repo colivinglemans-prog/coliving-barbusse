@@ -1,4 +1,5 @@
 import type { InvoiceTemplateConfig } from "@sejour/socle/lib/invoice-config";
+import { LEGAL_ENTITY } from "./legal";
 
 /**
  * Ce que ce site imprime sur ses factures.
@@ -36,6 +37,22 @@ export const INVOICE_TEMPLATE: InvoiceTemplateConfig = {
     vatNotice:
       "TVA non applicable, art. 293B du CGI (location meublée non professionnelle).",
     footerPrefix: "Coliving Barbusse",
+    // SIREN et « EI » obligatoires (art. 242 nonies A ann. II CGI, R.526-27 C. com.) : absents
+    // des factures jusqu'au 11/12/2026 (audit). Une seule source, celle des mentions légales.
+    legalIdentity: `${LEGAL_ENTITY.legalForm.fr} — SIREN ${LEGAL_ENTITY.siren}`,
+    // Client professionnel (club, entreprise, école) : art. L.441-9, L.441-10 et D.441-5 du
+    // code de commerce. Taux des pénalités choisi par l'hôte le 11/12/2026 : 3 fois le taux
+    // d'intérêt légal, le minimum légal.
+    professionalTerms: {
+      fr:
+        "Client professionnel : pas d'escompte pour paiement anticipé. Tout retard de paiement " +
+        "entraîne des pénalités au taux de trois fois le taux d'intérêt légal et une indemnité " +
+        "forfaitaire de 40 € pour frais de recouvrement (art. L.441-10 et D.441-5 du code de commerce).",
+      en:
+        "Business customer: no discount for early payment. Late payment incurs penalties at " +
+        "three times the French legal interest rate and a fixed recovery fee of 40 € " +
+        "(Articles L.441-10 and D.441-5 of the French Commercial Code).",
+    },
     // Traduction imprimée sous le français sur une facture bilingue (client hors de France).
     // Relue par le percepteur le 01/12/2026 : la mention fiscale est traduite telle quelle, la
     // question « 293 B ou 261 D 4° » restant ouverte chez le comptable.

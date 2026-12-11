@@ -101,7 +101,7 @@ export async function GET(req: NextRequest) {
 
   if (config.year.biens.length === 0) {
     return NextResponse.json(
-      { error: `Aucune configuration fiscale pour l'année ${year}. Créez data/fiscal/${year}.json.` },
+      { error: `Aucune configuration fiscale pour l'année ${year}. Posez la variable FISCAL_ANNEE_${year}.` },
       { status: 404 },
     );
   }

@@ -59,7 +59,6 @@ docs/print/
 /data/*
 !/data/reviews.json
 !/data/heatzy-zones.json
-# Chiffres fiscaux : versionnes a ce jour, a sortir du depot si l'hote le decide (audit 20/11).
-!/data/fiscal/
-/data/fiscal/*
-!/data/fiscal/2026.json
+# Chiffres fiscaux : sortis du depot le 11/12/2026 (decision de l'hote, audit du 09/12). Ils
+# vivent dans les variables FISCAL_ANNEE_<annee> (.env.local + Vercel), socle v4.3.0.
+# data/fiscal/ reste ignore : un fichier local y sert seulement de repli au poste.

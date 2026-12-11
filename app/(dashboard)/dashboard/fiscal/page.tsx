@@ -119,7 +119,7 @@ function InfoBanner() {
         Les chiffres ci-dessous sont calculés à partir du CA Beds24 contractuel — réalisé et
         confirmé, sans rien d&apos;extrapolé, imputé à la nuit (la convention « réparti par
         nuit » de la page de statistiques) —, des charges
-        et amortissements saisis dans <code className="rounded bg-amber-100 px-1">data/fiscal/{"{"}année{"}"}.json</code>,
+        et amortissements saisis dans <code className="rounded bg-amber-100 px-1">FISCAL_ANNEE_{"{"}année{"}"}</code>,
         et des paramètres foyer (TMI, revenu, parts) en variables d&apos;environnement.
         Aucune valeur ne remplace le travail de votre expert-comptable.
       </p>
