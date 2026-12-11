@@ -1103,8 +1103,10 @@ l'avis du lendemain le fait déjà.
   restent jusqu'à une semaine d'arrivée en `live`. Directes : tant que `SMTP_*` n'est pas posé,
   les laisser à Beds24.
 - **Changement de dates** : le code est renvoyé (`onAnchorChange: "resend"`) ; `isPinOnLock` vérifie
-  le code, pas encore sa plage horaire — le message peut précéder de moins d'une heure le recalage
-  par la synchro.
+  le code, qu'il est **actif** et que sa **plage couvre le soir de l'arrivée** (23 h, heure de Paris,
+  `pinOpensOnArrival`, 2026-12-11, audit V2) : un code désactivé ou pas encore recalé bloque le
+  message (`pin-not-on-lock`) jusqu'au passage suivant de la synchro, au lieu d'envoyer un code
+  qui n'ouvre pas.
 - **Wi-Fi** : `getWifi()` ([lib/wifi.ts](lib/wifi.ts), `WIFI_SSID` / `WIFI_PASSWORD`). Absentes,
   le message d'arrivée est bloqué (`missing:wifiReseau,…`) au lieu d'annoncer un réseau vide.
 

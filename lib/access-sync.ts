@@ -56,13 +56,14 @@ import {
   listAuths,
   listLogSince,
   updateKeypadCode,
+  type NukiAuth,
   type NukiConfig,
   type NukiLockHealth,
 } from "@sejour/socle/lib/nuki";
 import { addDays } from "@sejour/socle/lib/dates";
 import { sendNtfy } from "./ntfy";
 import { reportAlerts, type TrackedAlert } from "./alert-memory";
-import { currentHourParis, todayParis } from "@sejour/socle/lib/time";
+import { currentHourParis, parisInstant, todayParis } from "@sejour/socle/lib/time";
 import { addNukiPin, confirmBooking, getBookingById, getBookings, nukiCodeOf } from "./beds24";
 import type { Beds24Booking } from "./types";
 import { accessStatus, agreedConflicts, lockWindows, readStayHours, withAccessHours, withAgreedHours, type StayHoursTable } from "./stay-hours";
@@ -560,13 +561,42 @@ export async function readKeypadArrivals(since: Date): Promise<Map<number, strin
 }
 
 /**
- * Le code de cette réservation est-il bien sur la serrure, avec ce PIN ? Utilisé par le
- * bouton « Arrivée + code » avant d'envoyer le message : on n'envoie pas un code qui
- * n'ouvre pas.
+ * Does one of these keypad codes open the door on the arrival evening? Pure, for the tests.
+ * The code must belong to the booking, carry this PIN, be enabled, and its window must cover
+ * the arrival day at 23:00 Paris time (the latest catch-up send). A disabled code, or a window
+ * not yet moved after a date change, would send the guest a code that does not open.
  */
-export async function isPinOnLock(bookingId: number, pin: string): Promise<boolean> {
-  const auths = await listAuths(nukiConfig());
-  return auths.some((a) => a.type === 13 && a.name.startsWith(`${bookingId}:`) && String(a.code) === pin);
+export function pinOpensOnArrival(
+  auths: Pick<NukiAuth, "type" | "name" | "code" | "enabled" | "allowedFromDate" | "allowedUntilDate">[],
+  bookingId: number,
+  pin: string,
+  arrival: string,
+): boolean {
+  const arrivalEvening = parisInstant(arrival, 23).getTime();
+  return auths.some((a) => {
+    if (a.type !== 13 || !a.name.startsWith(`${bookingId}:`) || String(a.code) !== pin) {
+      return false;
+    }
+    if (!a.enabled) {
+      return false;
+    }
+    if (a.allowedFromDate && Date.parse(a.allowedFromDate) > arrivalEvening) {
+      return false;
+    }
+    if (a.allowedUntilDate && Date.parse(a.allowedUntilDate) <= arrivalEvening) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Le code de cette réservation est-il bien sur la serrure, actif, avec ce PIN et une plage qui
+ * couvre le soir de l'arrivée ? Vérifié par le moteur et par le bouton « Arrivée + code » avant
+ * d'envoyer le message : on n'envoie pas un code qui n'ouvre pas.
+ */
+export async function isPinOnLock(bookingId: number, pin: string, arrival: string): Promise<boolean> {
+  return pinOpensOnArrival(await listAuths(nukiConfig()), bookingId, pin, arrival);
 }
 
 /** État du code d'une réservation sur la serrure, pour la pastille du calendrier (admin). */

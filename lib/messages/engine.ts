@@ -245,7 +245,7 @@ function deps(): DispatchDeps {
       const pin = (b as Row).pin;
       if (!pin) return { ok: false, reason: "no-access-code" };
       // Jamais le corps d'une erreur Nuki : un 409 cite le PIN. `isPinOnLock` ne rend qu'un booléen.
-      return (await isPinOnLock(b.id, pin)) ? { ok: true } : { ok: false, reason: "pin-not-on-lock" };
+      return (await isPinOnLock(b.id, pin, b.arrival)) ? { ok: true } : { ok: false, reason: "pin-not-on-lock" };
     },
     reserve: (b, t, e) => ecrireRegistre(b.id, ledgerCode(t.id, "pending"), ledgerText({ ...e, version: t.version })),
     confirm: (b, t, e) => ecrireRegistre(b.id, ledgerCode(t.id, "sent"), ledgerText({ ...e, version: t.version })),

@@ -162,7 +162,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         );
       }
       // On n'envoie pas un code qui n'ouvre pas : il doit être sur la serrure, avec ce PIN.
-      if (!(await isPinOnLock(booking.id, code))) {
+      if (!(await isPinOnLock(booking.id, code, booking.arrival))) {
         return NextResponse.json(
           { error: "Le code n'est pas encore sur la serrure. Réessayer après le prochain passage de la synchronisation." },
           { status: 409 },
