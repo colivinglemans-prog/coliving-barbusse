@@ -19,10 +19,11 @@ import {
   type GuestMessagesReport,
   type TemplateMode,
 } from "@sejour/socle/lib/guest-messaging/overview";
+import { paymentSummary } from "@sejour/socle/lib/guest-messaging/alerts";
 import type { Vars } from "@sejour/socle/lib/guest-messaging/render";
 import { addDays, nightsOf, planByMode } from "@sejour/socle/lib/guest-messaging/schedule";
 import { createSmtpTransport, smtpConfigFrom, testRecipientFrom } from "@sejour/socle/lib/guest-messaging/smtp";
-import type { MessagingBooking } from "@sejour/socle/lib/guest-messaging/types";
+import type { MessageTemplate, MessagingBooking, PlannedMessage } from "@sejour/socle/lib/guest-messaging/types";
 import { todayParis } from "@sejour/socle/lib/time";
 import { isPinOnLock } from "@/lib/access-sync";
 import {
@@ -36,6 +37,7 @@ import {
   reservationsCreeesDepuis,
   reservationsMessagerie,
   type Beds24Message,
+  getBookingById,
 } from "@/lib/beds24";
 import { PROPERTY_INFO } from "@/lib/property-info";
 import { getRedis, hasRedis, redisKey } from "@/lib/redis";
@@ -211,9 +213,44 @@ function formatPhone(e164: string): string {
 }
 
 /** Valeurs des variables, en clair (PIN compris). Ne sortent que vers Beds24, le SMTP, ou `buildPreview` (masquées). */
-async function variables(b: Row): Promise<Vars> {
+/** Délai maximal d'attente du paiement avant d'envoyer la confirmation d'une directe sans « déjà réglé ». */
+const PAYMENT_WAIT_MS = 2 * 3_600_000;
+
+/** Lignes de facture, fraîches (voie `lecture` par défaut : la seule qui voie la facture). */
+async function invoiceOf(id: number) {
+  return (await getBookingById(id, { fresh: true }))?.invoiceItems ?? [];
+}
+
+/** Récapitulatif de facture d'une vraie directe, dans la langue du voyageur ; vide si illisible. */
+async function montants(b: Row): Promise<Vars> {
+  try {
+    const sum = paymentSummary(await invoiceOf(b.id));
+    if (sum.total <= 0) return {};
+    const eur = (n: number) => new Intl.NumberFormat(b.locale === "en" ? "en-GB" : b.locale, { style: "currency", currency: "EUR" }).format(n);
+    return { montantTotal: eur(sum.total), ...(sum.hasPayment ? { montantPaye: eur(sum.paid), montantReste: eur(sum.due) } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Confirmation d'une vraie directe (`directBooking`, pas HomeToGo) : on attend que le paiement soit
+ * inscrit (décision de l'hôte du 2026-12-13), au plus 2 h après la création ; sans date lisible, non.
+ */
+async function awaitingPayment(b: Row): Promise<boolean> {
+  const created = b.bookingTime && /(Z|[+-]\d{2}:?\d{2})$/.test(b.bookingTime) ? Date.parse(b.bookingTime) : NaN;
+  if (Number.isNaN(created) || Date.now() - created > PAYMENT_WAIT_MS) return false;
+  try {
+    return !paymentSummary(await invoiceOf(b.id)).hasPayment;
+  } catch {
+    return false;
+  }
+}
+
+async function variables(b: Row, t?: MessageTemplate): Promise<Vars> {
   const wifi = getWifi();
   return {
+    ...(t?.id === "confirmation" && b.directBooking ? await montants(b) : {}),
     prenom: b.firstName,
     code: b.pin,
     guide: guideUrl(b.locale as GuideLocale),
@@ -239,8 +276,9 @@ function deps(): DispatchDeps {
   const testTo = testRecipientFrom(process.env);
   return {
     reload,
-    variables: (b) => variables(b as Row),
+    variables: (b, t) => variables(b as Row, t),
     async ready(b, t) {
+      if (t.id === "confirmation" && (b as Row).directBooking && (await awaitingPayment(b as Row))) return { ok: false, reason: "awaiting-payment" };
       if (!t.variables.includes("code")) return { ok: true };
       const pin = (b as Row).pin;
       if (!pin) return { ok: false, reason: "no-access-code" };
@@ -274,7 +312,7 @@ export async function preview(bookingId: number, templateId: string): Promise<Gu
   const t = TEMPLATES.find((x) => x.id === templateId);
   const b = await reload(bookingId);
   if (!t || !b) return null;
-  return buildPreview(t, b, await variables(b));
+  return buildPreview(t, b, await variables(b, t));
 }
 
 const LOCK = () => redisKey("messages", "cron", "lock");
@@ -282,7 +320,10 @@ const LOCK = () => redisKey("messages", "cron", "lock");
 /** Passage du cron, sous verrou Redis : deux passages ne se chevauchent pas. */
 export async function runCron(
   now = new Date(),
-): Promise<(DispatchResult & { planned: number; orphans: { bookingId: number; templateId: string }[] }) | { locked: true }> {
+): Promise<
+  | (DispatchResult & { planned: number; orphans: { bookingId: number; templateId: string }[]; plan: PlannedMessage[]; bookings: MessagingBooking[] })
+  | { locked: true }
+> {
   if (hasRedis() && !(await getRedis().set(LOCK(), Date.now(), { nx: true, ex: 120 }))) return { locked: true };
   try {
     const rows = await loadRows();
@@ -293,6 +334,9 @@ export async function runCron(
       ...result,
       planned: plan.filter((p) => p.state.kind === "due").length,
       orphans: plan.filter((p) => p.state.kind === "orphan" && m[p.templateId] === "live").map(({ bookingId, templateId }) => ({ bookingId, templateId })),
+      // Pour l'alerte « message non envoyé » (`undeliveredFindings`), calculée par la route du cron.
+      plan,
+      bookings: rows,
     };
   } finally {
     if (hasRedis()) await getRedis().del(LOCK()).catch(() => {});

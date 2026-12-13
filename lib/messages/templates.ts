@@ -52,13 +52,13 @@ import type { MessageTemplate } from "@sejour/socle/lib/guest-messaging/types";
 const confirmation: MessageTemplate = {
   id: "confirmation",
   label: "Confirmation de réservation",
-  version: 2,
+  version: 3,
   trigger: { anchor: "booked", delayMinutes: 0 },
   late: { mode: "skip", graceHours: 24 },
   onAnchorChange: "ignore",
   variables: ["arrivee", "heureArrivee", "depart", "heureDepart", "nuits", "adultes", "adresse", "autour", "evenements", "whatsapp"],
-  optionalVariables: ["prenom", "enfants"],
-  previewVisible: ["prenom", "arrivee", "heureArrivee", "depart", "heureDepart", "nuits", "adultes", "enfants", "adresse", "autour", "evenements", "whatsapp"],
+  optionalVariables: ["prenom", "enfants", "montantTotal", "montantPaye", "montantReste"],
+  previewVisible: ["prenom", "arrivee", "heureArrivee", "depart", "heureDepart", "nuits", "adultes", "enfants", "adresse", "autour", "evenements", "whatsapp", "montantTotal", "montantPaye", "montantReste"],
   subject: {
     fr: "Votre réservation au Coliving Henri Barbusse est confirmée",
     en: "Your booking at Coliving Henri Barbusse is confirmed",
@@ -75,7 +75,10 @@ Arrivée : {{arrivee}}, à partir de {{heureArrivee}}
 Départ : {{depart}}, avant {{heureDepart}}
 Nuits : {{nuits}}
 Adultes : {{adultes}}{{#enfants}}
-Enfants : {{enfants}}{{/enfants}}
+Enfants : {{enfants}}{{/enfants}}{{#montantTotal}}
+Montant total : {{montantTotal}}{{#montantPaye}}
+Déjà réglé : {{montantPaye}}{{#montantReste}}
+Reste à régler : {{montantReste}}{{/montantReste}}{{/montantPaye}}{{/montantTotal}}
 
 CE QUI EST INCLUS
 - le ménage de fin de séjour
@@ -105,7 +108,10 @@ Arrival: {{arrivee}}, from {{heureArrivee}}
 Departure: {{depart}}, before {{heureDepart}}
 Nights: {{nuits}}
 Adults: {{adultes}}{{#enfants}}
-Children: {{enfants}}{{/enfants}}
+Children: {{enfants}}{{/enfants}}{{#montantTotal}}
+Total amount: {{montantTotal}}{{#montantPaye}}
+Already paid: {{montantPaye}}{{#montantReste}}
+Balance due: {{montantReste}}{{/montantReste}}{{/montantPaye}}{{/montantTotal}}
 
 INCLUDED IN YOUR STAY
 - end-of-stay cleaning
@@ -135,7 +141,10 @@ Ankunft: {{arrivee}}, ab {{heureArrivee}}
 Abreise: {{depart}}, bis {{heureDepart}}
 Nächte: {{nuits}}
 Erwachsene: {{adultes}}{{#enfants}}
-Kinder: {{enfants}}{{/enfants}}
+Kinder: {{enfants}}{{/enfants}}{{#montantTotal}}
+Gesamtbetrag: {{montantTotal}}{{#montantPaye}}
+Bereits bezahlt: {{montantPaye}}{{#montantReste}}
+Noch zu zahlen: {{montantReste}}{{/montantReste}}{{/montantPaye}}{{/montantTotal}}
 
 IM AUFENTHALT INBEGRIFFEN
 - die Endreinigung
@@ -165,7 +174,10 @@ Llegada: {{arrivee}}, a partir de las {{heureArrivee}}
 Salida: {{depart}}, antes de las {{heureDepart}}
 Noches: {{nuits}}
 Adultos: {{adultes}}{{#enfants}}
-Niños: {{enfants}}{{/enfants}}
+Niños: {{enfants}}{{/enfants}}{{#montantTotal}}
+Importe total: {{montantTotal}}{{#montantPaye}}
+Ya pagado: {{montantPaye}}{{#montantReste}}
+Pendiente de pago: {{montantReste}}{{/montantReste}}{{/montantPaye}}{{/montantTotal}}
 
 INCLUIDO EN TU ESTANCIA
 - la limpieza final
@@ -195,7 +207,10 @@ Arrivo: {{arrivee}}, dalle {{heureArrivee}}
 Partenza: {{depart}}, entro le {{heureDepart}}
 Notti: {{nuits}}
 Adulti: {{adultes}}{{#enfants}}
-Bambini: {{enfants}}{{/enfants}}
+Bambini: {{enfants}}{{/enfants}}{{#montantTotal}}
+Importo totale: {{montantTotal}}{{#montantPaye}}
+Già pagato: {{montantPaye}}{{#montantReste}}
+Da pagare: {{montantReste}}{{/montantReste}}{{/montantPaye}}{{/montantTotal}}
 
 INCLUSO NEL SOGGIORNO
 - le pulizie finali

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyCronAuth } from "@sejour/socle/lib/cron-auth";
 import { sendNtfy } from "@/lib/ntfy";
 import { modes, runCron } from "@/lib/messages/engine";
-import { getRedis, hasRedis, redisKey } from "@/lib/redis";
+import { getJson, getRedis, hasRedis, redisKey, setJson } from "@/lib/redis";
+import { nextLiveSince, undeliveredFindings } from "@sejour/socle/lib/guest-messaging/alerts";
+import type { TemplateMode } from "@sejour/socle/lib/guest-messaging/types";
+import { TEMPLATES } from "@/lib/messages/templates";
 import { reportAlerts } from "@/lib/alert-memory";
 import { beat } from "@/lib/heartbeat";
 
@@ -10,9 +13,27 @@ import { beat } from "@/lib/heartbeat";
  * Une alerte par réservation, modèle et motif toutes les 6 h au plus (chef-de-stand) : un code pas
  * encore sur la serrure resterait sinon « bloqué » à chaque passage, de J-5 16h au soir de l'arrivée.
  */
-async function firstTime(key: string): Promise<boolean> {
+async function firstTime(key: string, ttlSeconds = 6 * 3600): Promise<boolean> {
   if (!hasRedis()) return true;
-  return Boolean(await getRedis().set(redisKey("messages", "alert", key), 1, { nx: true, ex: 6 * 3600 }));
+  return Boolean(await getRedis().set(redisKey("messages", "alert", key), 1, { nx: true, ex: ttlSeconds }));
+}
+
+/** Instant du passage en `live` de chaque modèle (`nextLiveSince`, socle v4.5.0). */
+async function readLiveSince(m: Record<string, TemplateMode>, now: Date): Promise<Record<string, string>> {
+  if (!hasRedis()) return {};
+  const key = redisKey("messages", "live-since");
+  const prev = (await getJson<Record<string, string>>(key).catch(() => null)) ?? {};
+  const next = nextLiveSince(prev, m, now);
+  if (JSON.stringify(next) !== JSON.stringify(prev)) await setJson(key, next).catch(() => {});
+  return next;
+}
+
+/** Échecs rejoués d'eux-mêmes : règle des deux relevés (alerte au 2e passage qui les voit). */
+async function secondSighting(key: string): Promise<boolean> {
+  if (!hasRedis()) return true;
+  const k = redisKey("messages", "seen", key);
+  const first = await getRedis().set(k, 1, { nx: true, ex: 3600 });
+  return !first;
 }
 
 /**
@@ -71,14 +92,19 @@ export async function GET(request: NextRequest) {
         confirmAfter: 1,
       },
     ).catch((e) => console.error("[messages-voyageurs] alerte plafond:", e instanceof Error ? e.message : e));
-    if (!result.aborted && (failed.length || blocked.length || result.orphans.length)) {
-      const candidates = [
-        ...[...failed, ...blocked].map((r) => ({ key: `${r.bookingId}:${r.templateId}:${r.reason ?? "?"}`, line: `#${r.bookingId} ${r.templateId} : ${r.outcome} (${r.reason ?? "?"})` })),
-        // Un envoi commencé et jamais confirmé : à vérifier dans le fil, il ne sera pas renvoyé.
-        ...result.orphans.map((o) => ({ key: `${o.bookingId}:${o.templateId}:orphan`, line: `#${o.bookingId} ${o.templateId} : envoi à vérifier (jamais confirmé)` })),
-      ];
+    if (!result.aborted) {
+      // Alerte « message non envoyé » (socle v4.5.0, décision du 2026-12-13) : manqué, jamais
+      // livrable, bloqué, code pas prêt le jour de l'arrivée, échec, orphelin — une seule fois
+      // jusqu'à la fin du séjour, un seul ntfy par passage. Échec puis orphelin : même incident.
+      const now = new Date();
+      const since = await readLiveSince(m, now).catch(() => ({}) as Record<string, string>);
+      const findings = undeliveredFindings({ bookings: result.bookings, templates: TEMPLATES, plan: result.plan, results: result.results, modes: m, liveSince: since, now });
       const lines: string[] = [];
-      for (const c of candidates) if (await firstTime(c.key)) lines.push(c.line);
+      for (const f of findings) {
+        if (f.kind === "failed" && f.retryable && !(await secondSighting(f.key))) continue;
+        const key = f.kind === "failed" || f.kind === "orphan" ? `${f.bookingId}:${f.templateId}:incident` : f.key;
+        if (await firstTime(key, f.ttlSeconds)) lines.push(f.line);
+      }
       if (lines.length) await sendNtfy(lines.join("\n"), { title: "Barbusse — message voyageur non envoyé", priority: 4, tags: ["warning"] });
     }
     return NextResponse.json({

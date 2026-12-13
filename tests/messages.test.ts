@@ -175,3 +175,16 @@ describe("correctifs du bilan du 2026-11-21", () => {
     expect(mergeBookings(main, recent)).toEqual([{ id: 1, v: "principale" }, { id: 2, v: "principale" }, { id: 3, v: "récente" }]);
   });
 });
+
+describe("confirmation des directes : montants (2026-12-13)", () => {
+  it("montants affichés, « reste » seulement après un paiement, rien pour une plateforme", () => {
+    const conf = TEMPLATES.find((t) => t.id === "confirmation")!;
+    const v = { ...VARS };
+    const sansPaiement = renderMessage(conf, { channel: "Direct", locale: "fr" }, { ...v, montantTotal: "1 200,00 €" }).text;
+    expect(sansPaiement).toContain("Montant total : 1 200,00 €");
+    expect(sansPaiement).not.toContain("Reste à régler");
+    const paye = renderMessage(conf, { channel: "Direct", locale: "fr" }, { ...v, montantTotal: "1 200,00 €", montantPaye: "1 200,00 €", montantReste: "0,00 €" }).text;
+    expect(paye).toContain("Déjà réglé : 1 200,00 €");
+    expect(renderMessage(conf, { channel: "Airbnb", locale: "fr" }, v).text).not.toContain("Montant total");
+  });
+});

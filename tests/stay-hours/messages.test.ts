@@ -105,6 +105,7 @@ describe("avec horaires convenus", () => {
 
   it("versions incrémentées des trois gabarits touchés", () => {
     const v = Object.fromEntries(TEMPLATES.map((t) => [t.id, t.version]));
-    expect(v).toMatchObject({ confirmation: 2, "arrivee-code": 3, depart: 4 });
+    // confirmation passée en v3 le 2026-12-13 (récapitulatif des montants des directes).
+    expect(v).toMatchObject({ confirmation: 3, "arrivee-code": 3, depart: 4 });
   });
 });

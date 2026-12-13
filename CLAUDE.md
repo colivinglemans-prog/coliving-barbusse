@@ -1068,6 +1068,15 @@ l'avis du lendemain le fait déjà.
   confirmation Beds24, à la création — est parti dans les 12 h précédentes (`quietHours`).
   L'arrivée et la **veille du départ** partent toujours (2026-11-21 : un « bien installé » Beds24
   le matin faisait sauter les consignes d'un séjour de 2 nuits).
+- **Tout en réel (décision du 2026-12-13, plan relu par Fable)** : confirmation et arrivée + code
+  rejoignent avis, départ et lendemain de l'arrivée ; plus aucune auto-action Beds24 de message. La
+  confirmation d'une **vraie** directe (`directBooking`, pas HomeToGo) attend le paiement
+  (`awaiting-payment`, 2 h au plus) et porte `montantTotal` / `montantPaye` / `montantReste`
+  (facture lue par `getBookingById(…, { fresh: true })`).
+- **Alerte « message non envoyé »** (`undeliveredFindings`, socle v4.5.0) dans la route du cron :
+  manqué (après le passage en live, `barbusse:messages:live-since`), jamais livrable, bloqué, code
+  pas prêt le jour de l'arrivée, échec (rejoué : 2 relevés), orphelin — une fois jusqu'à la fin du
+  séjour, un seul ntfy par passage.
 - **Canal** : Airbnb, Booking.com, Abritel → messagerie ; direct → e-mail SMTP OVH (`SMTP_*`) ;
   **HomeToGo → e-mail comme une directe** (`channelOf`, décision du 2026-11-21 : l'adresse est
   réelle), mais sans le bloc « réservez en direct » de l'avis ; l'écran l'affiche « Direct ».
