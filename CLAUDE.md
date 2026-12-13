@@ -1074,9 +1074,10 @@ l'avis du lendemain le fait déjà.
   (`awaiting-payment`, 2 h au plus) et porte `montantTotal` / `montantPaye` / `montantReste`
   (facture lue par `getBookingById(…, { fresh: true })`).
 - **Alerte « message non envoyé »** (`undeliveredFindings`, socle v4.5.0) dans la route du cron :
-  manqué (après le passage en live, `barbusse:messages:live-since`), jamais livrable, bloqué, code
-  pas prêt le jour de l'arrivée, échec (rejoué : 2 relevés), orphelin — une fois jusqu'à la fin du
-  séjour, un seul ntfy par passage.
+  manqué (après le passage en live, `barbusse:messages:live-since`, effacé par l'interrupteur),
+  jamais livrable, bloqué, code pas prêt le jour de l'arrivée, échec, orphelin — une fois jusqu'à la
+  fin du séjour, un seul ntfy par passage. Bloqué, code du jour et échec rejoué : 2 relevés de suite
+  (mémoire 25 min). Pas de « rétabli » en priorité 1 : un constat ne se résout pas, il se traite.
 - **Canal** : Airbnb, Booking.com, Abritel → messagerie ; direct → e-mail SMTP OVH (`SMTP_*`) ;
   **HomeToGo → e-mail comme une directe** (`channelOf`, décision du 2026-11-21 : l'adresse est
   réelle), mais sans le bloc « réservez en direct » de l'avis ; l'écran l'affiche « Direct ».

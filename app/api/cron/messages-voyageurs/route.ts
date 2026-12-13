@@ -10,8 +10,9 @@ import { reportAlerts } from "@/lib/alert-memory";
 import { beat } from "@/lib/heartbeat";
 
 /**
- * Une alerte par réservation, modèle et motif toutes les 6 h au plus (chef-de-stand) : un code pas
- * encore sur la serrure resterait sinon « bloqué » à chaque passage, de J-5 16h au soir de l'arrivée.
+ * Une alerte par clé de constat, jamais répétée tant que dure le séjour (`ttlSeconds` du socle) : un
+ * code pas encore sur la serrure resterait sinon « bloqué » à chaque passage, de J-5 16h au soir de
+ * l'arrivée.
  */
 async function firstTime(key: string, ttlSeconds = 6 * 3600): Promise<boolean> {
   if (!hasRedis()) return true;
@@ -28,13 +29,22 @@ async function readLiveSince(m: Record<string, TemplateMode>, now: Date): Promis
   return next;
 }
 
-/** Échecs rejoués d'eux-mêmes : règle des deux relevés (alerte au 2e passage qui les voit). */
+/**
+ * Règle des deux relevés **de suite** (2026-11-10) pour les états passagers : échec rejoué, blocage
+ * (code pas encore posé sur la serrure, que `nuki-sync` pose dans l'heure), code pas prêt le jour
+ * de l'arrivée. Mémoire de 25 min, soit le passage suivant (10 min) avec une marge pour un passage
+ * sauté : deux relevés isolés à 40 min d'écart ne font pas une alerte.
+ */
 async function secondSighting(key: string): Promise<boolean> {
   if (!hasRedis()) return true;
   const k = redisKey("messages", "seen", key);
-  const first = await getRedis().set(k, 1, { nx: true, ex: 3600 });
+  const first = await getRedis().set(k, 1, { nx: true, ex: 25 * 60 });
   return !first;
 }
+
+/** Constats soumis aux deux relevés : les états qui se résolvent souvent d'eux-mêmes. */
+const needsSecondSighting = (f: { kind: string; retryable?: boolean }) =>
+  (f.kind === "failed" && f.retryable === true) || f.kind === "blocked" || f.kind === "code-day";
 
 /**
  * Messages automatiques aux voyageurs — appelé par cron-job.org **toutes les 10 minutes**
@@ -60,11 +70,15 @@ export async function GET(request: NextRequest) {
   const { killSwitch, modes: m } = modes();
   // Passages sautés par décision : le planificateur est vivant, le battement le dit.
   if (killSwitch) {
+    // Interrupteur = rien en `live` : `liveSince` s'efface, sinon la remise en route ferait alerter
+    // « manqué » sur tout ce que la coupure a volontairement laissé passer.
+    await readLiveSince({}, new Date()).catch(() => {});
     await beat("messages-voyageurs", "ok");
     return NextResponse.json({ ok: true, disabled: true });
   }
   if (!Object.values(m).some((x) => x === "live" || x === "test")) {
     // Rien en réel : inutile de dépenser des crédits Beds24, l'écran de suivi calcule le plan lui-même.
+    await readLiveSince(m, new Date()).catch(() => {});
     await beat("messages-voyageurs", "ok");
     return NextResponse.json({ ok: true, live: 0 });
   }
@@ -96,12 +110,13 @@ export async function GET(request: NextRequest) {
       // Alerte « message non envoyé » (socle v4.5.0, décision du 2026-12-13) : manqué, jamais
       // livrable, bloqué, code pas prêt le jour de l'arrivée, échec, orphelin — une seule fois
       // jusqu'à la fin du séjour, un seul ntfy par passage. Échec puis orphelin : même incident.
+      // Blocages, code du jour et échecs rejoués : deux relevés de suite (`needsSecondSighting`).
       const now = new Date();
       const since = await readLiveSince(m, now).catch(() => ({}) as Record<string, string>);
       const findings = undeliveredFindings({ bookings: result.bookings, templates: TEMPLATES, plan: result.plan, results: result.results, modes: m, liveSince: since, now });
       const lines: string[] = [];
       for (const f of findings) {
-        if (f.kind === "failed" && f.retryable && !(await secondSighting(f.key))) continue;
+        if (needsSecondSighting(f) && !(await secondSighting(f.key))) continue;
         const key = f.kind === "failed" || f.kind === "orphan" ? `${f.bookingId}:${f.templateId}:incident` : f.key;
         if (await firstTime(key, f.ttlSeconds)) lines.push(f.line);
       }
