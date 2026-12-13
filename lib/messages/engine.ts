@@ -212,7 +212,6 @@ function formatPhone(e164: string): string {
   return m ? `+33 ${m.slice(1).join(" ")}` : e164;
 }
 
-/** Valeurs des variables, en clair (PIN compris). Ne sortent que vers Beds24, le SMTP, ou `buildPreview` (masquées). */
 /** Délai maximal d'attente du paiement avant d'envoyer la confirmation d'une directe sans « déjà réglé ». */
 const PAYMENT_WAIT_MS = 2 * 3_600_000;
 
@@ -247,6 +246,7 @@ async function awaitingPayment(b: Row): Promise<boolean> {
   }
 }
 
+/** Valeurs des variables, en clair (PIN compris). Ne sortent que vers Beds24, le SMTP, ou `buildPreview` (masquées). */
 async function variables(b: Row, t?: MessageTemplate): Promise<Vars> {
   const wifi = getWifi();
   return {
