@@ -1,0 +1,81 @@
+/**
+ * Relance automatique du thermo (`lib/water-heater-kick.ts`, lot 1.3) : quand elle part, ses trois
+ * pas, et une seule relance par épisode. Données inventées.
+ */
+import { describe, expect, it } from "vitest";
+import { KICK, kickDecision, kickInProgress, type HeaterKick } from "@/lib/water-heater-kick";
+
+const NOW = new Date("2030-01-15T08:08:00Z"); // 9 h 08 à Paris
+const NINE = 9 * 60 + 8;
+const E = 3_000_000;
+
+const base = { current: null, deadConfirmed: true, guests: 12, minuteOfDay: NINE, energy: E, now: NOW };
+const mode: HeaterKick = { startedAt: NOW.toISOString(), step: "mode", energyAtStart: E };
+const later = (min: number) => new Date(NOW.getTime() + min * 60_000);
+
+describe("kickDecision — départ", () => {
+  it("thermo arrêté confirmé, voyageurs, 9 h : relance", () => {
+    expect(kickDecision(base)).toEqual({ action: "start", kick: mode });
+  });
+
+  it("pas confirmé, sans voyageurs, ou compteur inconnu : rien", () => {
+    expect(kickDecision({ ...base, deadConfirmed: false }).action).toBe("none");
+    expect(kickDecision({ ...base, guests: 0 }).action).toBe("none");
+    expect(kickDecision({ ...base, energy: undefined }).action).toBe("none");
+  });
+
+  it("fenêtre du soir (21 h 23 - 1 h 23) : rien ; 1 h 23 et 4 h : relance", () => {
+    expect(kickDecision({ ...base, minuteOfDay: 21 * 60 + 23 }).action).toBe("none");
+    expect(kickDecision({ ...base, minuteOfDay: 0 }).action).toBe("none");
+    expect(kickDecision({ ...base, minuteOfDay: 60 + 23 }).action).toBe("start");
+    expect(kickDecision({ ...base, minuteOfDay: 4 * 60 }).action).toBe("start");
+  });
+
+  it("une relance par épisode : rien après un échec, une nouvelle après une reprise", () => {
+    const failed: HeaterKick = { ...mode, step: "done", outcome: "échec" };
+    const recovered: HeaterKick = { ...mode, step: "done", outcome: "repris" };
+    expect(kickDecision({ ...base, current: failed }).action).toBe("none");
+    expect(kickDecision({ ...base, current: recovered }).action).toBe("start");
+  });
+});
+
+describe("kickDecision — suite", () => {
+  it("compteur reparti après le passage en manualEcoInactive : reprise", () => {
+    const d = kickDecision({ ...base, current: mode, energy: E + 150, now: later(15) });
+    expect(d).toMatchObject({ action: "recovered", kick: { step: "done", outcome: "repris" } });
+  });
+
+  it("compteur figé (tolérance comprise) : marche forcée jusqu'à 40 °C, 3 h au plus", () => {
+    const d = kickDecision({ ...base, current: mode, energy: E + KICK.energyToleranceWh, now: later(15) });
+    expect(d.action).toBe("boost");
+    if (d.action !== "boost") return;
+    expect(d.boost).toMatchObject({ reason: "kick", stopAtC: 40 });
+    expect(Date.parse(d.boost.until) - later(15).getTime()).toBe(KICK.boostMaxMs);
+    expect(d.kick.step).toBe("boost");
+  });
+
+  it("marche forcée lancée à 19 h 30 : échéance au début de la fenêtre du soir", () => {
+    const at = later(10 * 60 + 22); // 19 h 30 à Paris
+    const d = kickDecision({ ...base, current: mode, minuteOfDay: 19 * 60 + 30, now: at });
+    expect(d.action).toBe("boost");
+    if (d.action !== "boost") return;
+    expect(Date.parse(d.boost.until) - at.getTime()).toBe(113 * 60_000);
+  });
+
+  it("après la marche forcée : attente 30 min, puis échec ; reprise dès que le compteur avance", () => {
+    const boost: HeaterKick = { ...mode, step: "boost", boostAt: later(15).toISOString() };
+    expect(kickDecision({ ...base, current: boost, now: later(30) }).action).toBe("wait");
+    expect(kickDecision({ ...base, current: boost, now: later(45) })).toMatchObject({
+      action: "failed",
+      kick: { step: "done", outcome: "échec" },
+    });
+    expect(kickDecision({ ...base, current: boost, energy: E + 400, now: later(30) }).action).toBe("recovered");
+  });
+
+  it("kickInProgress : vrai pendant les pas mode et marche forcée seulement", () => {
+    expect(kickInProgress(null)).toBe(false);
+    expect(kickInProgress(mode)).toBe(true);
+    expect(kickInProgress({ ...mode, step: "boost" })).toBe(true);
+    expect(kickInProgress({ ...mode, step: "done", outcome: "repris" })).toBe(false);
+  });
+});

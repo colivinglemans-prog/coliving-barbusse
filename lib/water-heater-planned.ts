@@ -19,7 +19,8 @@
  * n'est pas lu comme une PAC à l'arrêt.
  */
 
-export type PlannedBoostReason = "recharge";
+/** `kick` : marche forcée de la relance automatique (`lib/water-heater-kick.ts`, lot 1.3). */
+export type PlannedBoostReason = "recharge" | "kick";
 
 export interface PlannedBoost {
   reason: PlannedBoostReason;
@@ -75,6 +76,22 @@ export type RechargeDecision =
   | { action: "start"; boost: PlannedBoost }
   | { action: "stop"; reason: string };
 
+/**
+ * Arrêts communs à toute marche forcée planifiée : eau à sa température d'arrêt, échéance, plus
+ * de voyageurs. `null` = elle continue.
+ */
+export function plannedStopReason(
+  p: PlannedBoost,
+  water: number | undefined,
+  guests: number,
+  now: Date,
+): string | null {
+  if (water !== undefined && water >= p.stopAtC) return `eau à ${water} °C`;
+  if (now.getTime() >= Date.parse(p.until)) return "échéance";
+  if (guests <= 0) return "plus de voyageurs";
+  return null;
+}
+
 function windowEnd(now: Date, minuteOfDay: number, to: number): Date {
   return new Date(now.getTime() + (to - minuteOfDay) * 60_000);
 }
@@ -98,9 +115,10 @@ export function rechargeDecision(input: {
   const inWindow = input.minuteOfDay >= window.from && input.minuteOfDay < window.to;
 
   if (plannedActive(current)) {
-    if (input.water !== undefined && input.water >= current.stopAtC) return { action: "stop", reason: `eau à ${input.water} °C` };
-    if (now.getTime() >= Date.parse(current.until)) return { action: "stop", reason: "échéance" };
-    if (input.guests <= 0) return { action: "stop", reason: "plus de voyageurs" };
+    // Celle de la relance n'est pas une recharge : arrêtée par `plannedStopReason` seulement.
+    if (current.reason !== "recharge") return { action: "none" };
+    const stop = plannedStopReason(current, input.water, input.guests, now);
+    if (stop) return { action: "stop", reason: stop };
     if (input.radiatorsW === null) return { action: "stop", reason: "charge des radiateurs inconnue" };
     if (input.radiatorsW > RECHARGE.maxRadiatorsW) return { action: "stop", reason: `radiateurs à ${input.radiatorsW} W` };
     return { action: "keep" };

@@ -74,6 +74,11 @@ describe("rechargeDecision — démarrage", () => {
 });
 
 describe("rechargeDecision — en cours", () => {
+  it("marche forcée de la relance en cours : la recharge ne la gère pas, ni ne s'empile", () => {
+    const kick = running({ reason: "kick", stopAtC: 40 });
+    expect(rechargeDecision({ ...base, current: kick, radiatorsW: 9000 }).action).toBe("none");
+  });
+
   const cur = { ...base, current: running(), water: 50 };
 
   it("eau sous 55 °C, avant l'échéance : continue, même au-dessus de 50 °C", () => {

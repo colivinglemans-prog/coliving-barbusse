@@ -1,5 +1,6 @@
 import { getJson, redisKey, setJson } from "./redis";
 import type { PlannedBoost } from "./water-heater-planned";
+import type { HeaterKick } from "./water-heater-kick";
 
 /**
  * Marche forcée planifiée du thermo dans Redis (`barbusse:water-heater:planned-boost`), écrite par
@@ -30,6 +31,35 @@ export async function savePlannedBoost(p: PlannedBoost): Promise<boolean> {
     return true;
   } catch (e) {
     console.error("[water-heater-planned] écriture:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+/**
+ * Relance automatique du thermo (`lib/water-heater-kick.ts`) : `barbusse:water-heater:kick`, gardée
+ * 48 h. Une seule clé plutôt qu'une par date : un épisode qui passe minuit ne doit pas permettre
+ * une seconde relance. Lecture en erreur = `undefined` : l'automation ne relance pas sans savoir.
+ */
+export const HEATER_KICK_KEY = redisKey("water-heater", "kick");
+
+const KICK_TTL_SECONDS = 48 * 3600;
+
+export async function readHeaterKick(): Promise<HeaterKick | null | undefined> {
+  try {
+    return await getJson<HeaterKick>(HEATER_KICK_KEY);
+  } catch (e) {
+    console.error("[water-heater-kick] lecture:", e instanceof Error ? e.message : e);
+    return undefined;
+  }
+}
+
+/** `true` si l'écriture a réussi : une relance non enregistrée ne doit pas être lancée. */
+export async function saveHeaterKick(k: HeaterKick): Promise<boolean> {
+  try {
+    await setJson(HEATER_KICK_KEY, k, KICK_TTL_SECONDS);
+    return true;
+  } catch (e) {
+    console.error("[water-heater-kick] écriture:", e instanceof Error ? e.message : e);
     return false;
   }
 }

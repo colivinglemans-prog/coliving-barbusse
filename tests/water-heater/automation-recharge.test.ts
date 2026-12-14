@@ -1,12 +1,13 @@
 /**
  * Recharge de l'après-midi dans `water-heater-automation` (`lib/water-heater-planned.ts`) : boost
  * allumé et enregistré, mode et consigne figés, arrêt à 55 °C, et une marche forcée lancée à la
- * main jamais prise pour la nôtre. Cozytouch, Redis, réservations et ntfy simulés ; données
- * inventées.
+ * main jamais prise pour la nôtre. Et la relance automatique d'un thermo arrêté
+ * (`lib/water-heater-kick.ts`). Cozytouch, Redis, réservations et ntfy simulés ; données inventées.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { PlannedBoost } from "@/lib/water-heater-planned";
+import type { HeaterKick } from "@/lib/water-heater-kick";
 
 // 15 h 08 à Paris (UTC+1 en hiver).
 const AFTERNOON = new Date("2030-01-15T14:08:00Z");
@@ -14,6 +15,10 @@ const AFTERNOON = new Date("2030-01-15T14:08:00Z");
 const h = vi.hoisted(() => ({
   status: {} as Record<string, unknown>,
   planned: null as PlannedBoost | null,
+  kick: null as HeaterKick | null,
+  open: new Set<string>(),
+  dead: null as boolean | null,
+  alerts: [] as Array<{ subject: string; priority: number | undefined }>,
   boostSince: null as string | null,
   radiatorsW: 3000 as number | null,
   bookings: [] as Array<Record<string, unknown>>,
@@ -31,6 +36,7 @@ vi.mock("@/lib/cozytouch", async () => {
     getConnectivity: async () => ({ deviceAvailable: true, gatewayStatus: "OK" }),
     isUnreachable: () => false,
     getWaterHeaterStatus: async () => ({ ...h.status }),
+    heaterDead: () => h.dead,
     setBoostMode: h.setBoostMode,
     setDHWMode: h.setDHWMode,
     setTargetTemperature: h.setTargetTemperature,
@@ -44,6 +50,11 @@ vi.mock("@/lib/bookings", async () => {
 vi.mock("@/lib/stay-hours", () => ({ withStayHours: async <T,>(p: Promise<T>) => p }));
 vi.mock("@/lib/water-heater-planned-state", () => ({
   readPlannedBoost: async () => h.planned,
+  readHeaterKick: async () => h.kick,
+  saveHeaterKick: async (k: HeaterKick) => {
+    h.kick = k;
+    return true;
+  },
   savePlannedBoost: async (p: PlannedBoost) => {
     h.planned = p;
     return true;
@@ -73,9 +84,13 @@ vi.mock("@/lib/water-heater-log", () => ({
   },
 }));
 vi.mock("@/lib/weather", () => ({ getOutdoorTemperature: async () => 10 }));
-vi.mock("@/lib/alerts", () => ({ sendWaterHeaterAlert: async () => {} }));
+vi.mock("@/lib/alerts", () => ({
+  sendWaterHeaterAlert: async (subject: string, _body: string, priority?: number) => {
+    h.alerts.push({ subject, priority });
+  },
+}));
 vi.mock("@/lib/alert-memory", () => ({
-  confirmedIds: async () => new Set<string>(),
+  confirmedIds: async () => h.open,
   reportAlerts: async () => {},
   reportCronRun: async () => {},
 }));
@@ -103,6 +118,10 @@ beforeEach(() => {
     energyConsumption: 3090000,
   };
   h.planned = null;
+  h.kick = null;
+  h.open = new Set();
+  h.dead = null;
+  h.alerts = [];
   h.boostSince = null;
   h.radiatorsW = 3000;
   // Séjour en cours, 12 voyageurs.
@@ -168,5 +187,83 @@ describe("water-heater-automation — recharge de l'après-midi", () => {
     h.status = { ...h.status, boostActive: true, middleTemperature: 30, bottomTemperature: 29 };
     const body = await run();
     expect(body.manualBoost).toBe(true);
+  });
+});
+
+describe("water-heater-automation — relance automatique du thermo", () => {
+  // 9 h 08 à Paris : hors de la fenêtre du soir et de la plage de recharge.
+  const MORNING = new Date("2030-01-15T08:08:00Z");
+  const deadThermo = () => {
+    vi.setSystemTime(MORNING);
+    h.status = { ...h.status, middleTemperature: 14, bottomTemperature: 13, isHeating: false };
+    h.dead = true;
+    h.open = new Set(["dead"]);
+  };
+  const later = (min: number) => vi.setSystemTime(new Date(MORNING.getTime() + min * 60_000));
+
+  it("thermo arrêté confirmé : manualEcoInactive, relance enregistrée, priorité 4", async () => {
+    deadThermo();
+    await run();
+    expect(h.setDHWMode).toHaveBeenCalledWith("manualEcoInactive");
+    expect(h.setBoostMode).not.toHaveBeenCalled();
+    expect(h.kick).toMatchObject({ step: "mode", energyAtStart: 3090000 });
+    expect(h.alerts).toEqual([{ subject: "Ballon arrêté : relance automatique", priority: 4 }]);
+  });
+
+  it("constat pas encore confirmé : rien", async () => {
+    deadThermo();
+    h.open = new Set();
+    await run();
+    expect(h.setDHWMode).not.toHaveBeenCalled();
+    expect(h.kick).toBeNull();
+  });
+
+  it("compteur figé au passage suivant : marche forcée de relance, mode laissé tel quel", async () => {
+    deadThermo();
+    await run();
+    h.status = { ...h.status, mode: "manualEcoInactive" };
+    h.setDHWMode.mockClear();
+    later(15);
+    await run();
+    expect(h.setBoostMode).toHaveBeenCalledWith(true);
+    expect(h.setDHWMode).not.toHaveBeenCalled();
+    expect(h.planned).toMatchObject({ reason: "kick", stopAtC: 40 });
+    expect(h.kick?.step).toBe("boost");
+  });
+
+  it("compteur reparti : retour en Éco, pas de marche forcée", async () => {
+    deadThermo();
+    await run();
+    h.status = { ...h.status, mode: "manualEcoInactive", energyConsumption: 3090200 };
+    later(15);
+    await run();
+    expect(h.setBoostMode).not.toHaveBeenCalled();
+    expect(h.setDHWMode).toHaveBeenLastCalledWith("manualEcoActive");
+    expect(h.kick).toMatchObject({ step: "done", outcome: "repris" });
+  });
+
+  it("toujours figé 30 min après la marche forcée : priorité 5, une seule fois", async () => {
+    deadThermo();
+    await run();
+    later(15);
+    await run();
+    h.status = { ...h.status, mode: "manualEcoInactive", boostActive: true };
+    later(30);
+    await run();
+    expect(h.kick?.step).toBe("boost");
+    later(45);
+    await run();
+    expect(h.kick).toMatchObject({ step: "done", outcome: "échec" });
+    later(60);
+    await run();
+    expect(h.alerts.map((a) => a.priority)).toEqual([4, 5]);
+  });
+
+  it("dans la fenêtre du soir : pas de relance", async () => {
+    deadThermo();
+    vi.setSystemTime(new Date("2030-01-15T22:08:00Z")); // 23 h 08 à Paris
+    await run();
+    expect(h.kick).toBeNull();
+    expect(h.setDHWMode).not.toHaveBeenCalled();
   });
 });
