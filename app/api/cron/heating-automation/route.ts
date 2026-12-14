@@ -19,7 +19,16 @@ import {
 import { expectedHeatingMode, resetTarget, type HeatingSituation } from "@/lib/heating-schedule";
 import { activeOverrides, overrideEndLabel, overridesToRelease } from "@/lib/heating-overrides";
 import { boostNotApplied, zoneWithBoost } from "@/lib/heating-boosts";
-import { getActiveBookings } from "@/lib/bookings";
+import { countGuests, getActiveBookings } from "@/lib/bookings";
+import {
+  countComfortOverrides,
+  fallbackRiskReasons,
+  nextPowerRisk,
+  riskSetpointAction,
+  ROOM_ZONES,
+  zoneForRisk,
+} from "@/lib/power-risk";
+import { readLoweredDevices, readPowerRisk, saveLoweredDevices, savePowerRisk } from "@/lib/power-risk-state";
 import { locksToRelease } from "@/lib/heating-locks";
 import { withStayHours } from "@/lib/stay-hours";
 import { runDepartureLockCheck, runDepartureLockCheckSummer } from "@/lib/departure-lock";
@@ -273,6 +282,30 @@ export async function GET(request: NextRequest) {
       ).catch((e) => console.error("[heating-automation] notification de fin de consigne temporaire:", e));
     }
 
+    // ─── Risque de dépassement des 12 kVA, mode de repli sans mesure (`lib/power-risk.ts`) ───
+    // Le soir (21 h 23 - 1 h 23), 10 voyageurs ou plus, ou 5 radiateurs forcés en confort : les
+    // chambres passent à leur consigne confort moins 1 °C, rendue à la sortie.
+    const guests = countGuests(allBookings, today, currentHour);
+    const comfortOverrides = countComfortOverrides(overrides);
+    const { risk, changed: riskChanged } = nextPowerRisk(
+      await readPowerRisk(),
+      fallbackRiskReasons({ guests, comfortOverrides, minuteOfDay: currentHour * 60 + minute }),
+      now,
+    );
+    await savePowerRisk(risk);
+    if (riskChanged) {
+      actions.push(
+        risk.active
+          ? `Risque de dépassement (${risk.reasons.join(", ")}, ${guests} voyageur(s), ${comfortOverrides} forçage(s) confort) : chambres à −1 °C`
+          : "Fin du risque de dépassement : consignes des chambres rendues",
+      );
+    }
+    const lowered = await readLoweredDevices();
+    // Liste des radiateurs baissés illisible (Redis) : on ne baisse rien, faute de pouvoir les rendre.
+    const lowerRooms = risk.active && lowered !== null;
+    /** La zone vue par les crons pour ce radiateur : consigne temporaire, puis baisse du risque. */
+    const effectiveZone = (zone: HeatzyZone, did: string) => zoneForRisk(zoneWithBoost(zone, boosts[did]), lowerRooms);
+
     let readings: RadiatorReading[] | null = null;
     try {
       readings = await readRadiators(config);
@@ -332,7 +365,10 @@ export async function GET(request: NextRequest) {
     let estimatedW: number | null = null;
     if (readings && HEATED.has(situation)) {
       const load = estimateRadiatorLoad(readings, (r) =>
-        expectedSetpoint(zoneModes.get(r.zoneId) ?? null, r, zoneWithBoost(zonesById.get(r.zoneId) ?? {}, boosts[r.did])),
+        {
+          const zone = zonesById.get(r.zoneId);
+          return expectedSetpoint(zoneModes.get(r.zoneId) ?? null, r, zone ? effectiveZone(zone, r.did) : {});
+        },
       );
       // Seules les zones qui visent le confort peuvent céder quelque chose.
       const sheddable: Record<string, number> = {};
@@ -406,6 +442,8 @@ export async function GET(request: NextRequest) {
     const readingByDid = new Map((readings ?? []).map((r) => [r.did, r]));
 
     const failures: string[] = [];
+    /** Radiateurs dont les consignes ont été posées à ce passage : l'étape du risque les saute. */
+    const setThisPass = new Set<string>();
     /** Les échecs montrés dans l'alerte : sans les radiateurs tenus hors des alertes. */
     const alertFailures: string[] = [];
     const failedDevices: string[] = [];
@@ -417,6 +455,8 @@ export async function GET(request: NextRequest) {
      * au-dessus l'emporte (`zoneWithBoost`).
      */
     const holdBoost = async (did: string, name: string, zone: HeatzyZone, read: (typeof boosts)[string]) => {
+      // Pendant le risque, une chambre est tenue à sa consigne baissée (étape du risque, plus bas).
+      if (lowerRooms && ROOM_ZONES.has(zone.id)) return;
       if (zone.ecoTemp === undefined || zoneWithBoost(zone, read) === zone) return;
       if (!boostNotApplied(readingByDid.get(did)?.attrs, read)) return;
       const boost = (await getBoosts())[did];
@@ -492,11 +532,13 @@ export async function GET(request: NextRequest) {
         if (boost) {
           // Consigne temporaire en cours : tenue à la place de celle de la zone, jamais ramenée.
           await holdBoost(did, device.name, zone, boost);
-        } else if (HEATED.has(situation) && reading && setpointsAboveZone(reading.attrs, zone)) {
+        } else if (HEATED.has(situation) && reading && setpointsAboveZone(reading.attrs, effectiveZone(zone, did))) {
+          const target = effectiveZone(zone, did);
           try {
-            await setDeviceTemperatures(did, zone.cftTemp!, zone.ecoTemp!);
+            await setDeviceTemperatures(did, target.cftTemp!, target.ecoTemp!);
+            setThisPass.add(did);
             actions.push(
-              `${device.name}: consignes ramenées (${Number(reading.attrs!.cft_temp) / 10}/${Number(reading.attrs!.eco_temp) / 10} → ${zone.cftTemp! / 10}/${zone.ecoTemp! / 10} °C)`,
+              `${device.name}: consignes ramenées (${Number(reading.attrs!.cft_temp) / 10}/${Number(reading.attrs!.eco_temp) / 10} → ${target.cftTemp! / 10}/${target.ecoTemp! / 10} °C)`,
             );
           } catch (e) {
             actions.push(`${device.name}: consignes non ramenées (${e instanceof Error ? e.message : "erreur"})`);
@@ -504,6 +546,64 @@ export async function GET(request: NextRequest) {
         }
         await sleep(100);
       }
+    }
+
+    // ─── Consignes des chambres pendant le risque, et leur remise ───
+    // Après la boucle : un radiateur sous override ou en consigne temporaire est baissé aussi. Une
+    // remise n'est effacée de la liste qu'une fois acceptée ; Redis illisible : rien n'est fait.
+    if (lowered) {
+      const before = lowered.size;
+      let loweredChanged = false;
+      for (const zone of config.zones) {
+        for (const device of zone.devices) {
+          const did = device.did;
+          if (lockedDevices.has(did)) continue;
+          if (setThisPass.has(did)) {
+            // Ramené à la consigne baissée par la boucle : suivi pour la remise, sans 2e commande.
+            if (risk.active && ROOM_ZONES.has(zone.id) && !lowered.has(did)) {
+              lowered.add(did);
+              loweredChanged = true;
+            }
+            continue;
+          }
+          const target = effectiveZone(zone, did);
+          if (target.cftTemp === undefined || target.ecoTemp === undefined) continue;
+          const attrs = readingByDid.get(did)?.attrs;
+          const actualCft = attrs && typeof attrs.cft_temp === "number" ? attrs.cft_temp : undefined;
+          const action = riskSetpointAction({
+            risk: risk.active,
+            roomZone: ROOM_ZONES.has(zone.id),
+            lowered: lowered.has(did),
+            actualCft,
+            loweredCft: target.cftTemp,
+          });
+          if (action === "none") {
+            // Déjà à la consigne baissée (posée par un passage précédent) : suivi pour la remise.
+            if (risk.active && ROOM_ZONES.has(zone.id) && !lowered.has(did)) {
+              lowered.add(did);
+              loweredChanged = true;
+            }
+            continue;
+          }
+          try {
+            await setDeviceTemperatures(did, target.cftTemp, target.ecoTemp);
+            if (action === "lower") {
+              lowered.add(did);
+              actions.push(`${device.name}: consigne confort ${target.cftTemp / 10} °C (risque de dépassement)`);
+            } else {
+              lowered.delete(did);
+              actions.push(`${device.name}: consigne confort rendue, ${target.cftTemp / 10} °C`);
+            }
+            loweredChanged = true;
+          } catch (e) {
+            actions.push(
+              `${device.name}: consigne ${action === "lower" ? "baissée" : "rendue"} refusée, réessayée au prochain passage (${e instanceof Error ? e.message : "erreur"})`,
+            );
+          }
+          await sleep(100);
+        }
+      }
+      if (loweredChanged || lowered.size !== before) await saveLoweredDevices(lowered);
     }
 
     // Alerte sur les radiateurs qui n'ont pas pris leur mode — règle commune (`reportAlerts`) :
@@ -549,6 +649,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       situation,
+      powerRisk: { active: risk.active, reasons: risk.reasons, since: risk.since, guests, comfortOverrides },
       departureLock: { status: doorCheck.status, detail: doorCheck.detail },
       departure: departure && { mode: departure.mode, detail: departure.detail },
       estimatedLoadW: estimatedW,

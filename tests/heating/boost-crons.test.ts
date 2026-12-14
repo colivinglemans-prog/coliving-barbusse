@@ -73,7 +73,14 @@ vi.mock("@/lib/heating-schedule", () => ({
   expectedHeatingMode: () => ({ situation: h.situation, mode: h.zoneMode }),
   resetTarget: () => ({ mode: h.zoneMode ?? "fro", occupied: h.occupied }),
 }));
-vi.mock("@/lib/bookings", () => ({ getActiveBookings: async () => [] }));
+vi.mock("@/lib/bookings", () => ({ getActiveBookings: async () => [], countGuests: () => 0 }));
+vi.mock("@/lib/power-risk-state", () => ({
+  readPowerRisk: async () => null,
+  savePowerRisk: async () => {},
+  riskActive: () => false,
+  readLoweredDevices: async () => new Set<string>(),
+  saveLoweredDevices: async () => {},
+}));
 vi.mock("@/lib/stay-hours", () => ({ withStayHours: async <T,>(p: Promise<T>) => p }));
 vi.mock("@/lib/heating-locks", () => ({ locksToRelease: () => [] }));
 vi.mock("@/lib/departure-lock", () => ({

@@ -21,6 +21,8 @@ import { todayParis, nowParis } from "@sejour/socle/lib/time";
 import { readPowerCut, readShedState } from "@/lib/heating-state";
 import { activeShedZones } from "@/lib/load-shedding";
 import { beat } from "@/lib/heartbeat";
+import { zoneForRisk } from "@/lib/power-risk";
+import { readPowerRisk, riskActive } from "@/lib/power-risk-state";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,13 +55,17 @@ export async function GET(request: NextRequest) {
     const currentHour = paris.getHours();
     const minute = paris.getMinutes();
 
-    const [activeBookings, lockedDevices, shedState, allOverrides, allBoosts] = await Promise.all([
+    const [activeBookings, lockedDevices, shedState, allOverrides, allBoosts, powerRisk] = await Promise.all([
       withStayHours(getActiveBookings()),
       getLockedDevices(),
       readShedState(),
       getOverrides(),
       getBoosts(),
+      readPowerRisk(),
     ]);
+    // Risque de dépassement décidé par `heating-automation` (`lib/power-risk.ts`) : le passage de
+    // 0 h 12 tombe dans la fenêtre du soir et ne doit pas défaire la baisse d'1 °C des chambres.
+    const risk = riskActive(powerRisk, new Date());
     // Overrides en cours (`lib/heating-overrides.ts`) : ignorés comme les verrouillés. Un
     // override échu est levé par `heating-automation`, pas ici : le reset reprend le radiateur.
     const overrides = activeOverrides(allOverrides, new Date());
@@ -100,7 +106,7 @@ export async function GET(request: NextRequest) {
           await setDeviceMode(device.did, targetMode);
 
           // Reset temperatures (consigne temporaire comprise)
-          const temps = zoneWithBoost(zone, boosts[device.did]);
+          const temps = zoneForRisk(zoneWithBoost(zone, boosts[device.did]), risk);
           if (temps.cftTemp && temps.ecoTemp) {
             if (isOccupied) {
               // Occupé, ou jour d'arrivée après 12 h : on ne remet les consignes que si
