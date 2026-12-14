@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyCronAuth } from "@sejour/socle/lib/cron-auth";
 import { getWaterHeaterStatus, getWaterHeaterProfile, keepManualBoost } from "@/lib/cozytouch";
 import { readBoostSince } from "@/lib/water-heater-log";
+import { boostIsPlanned, plannedActive } from "@/lib/water-heater-planned";
+import { readPlannedBoost } from "@/lib/water-heater-planned-state";
 import { getBookingsAround, waterHeaterGuests } from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
@@ -36,16 +38,20 @@ export async function GET(request: NextRequest) {
     const currentHour = currentHourParis();
 
     const now = new Date();
-    const [bookings, status, boostSince] = await Promise.all([
+    const [bookings, status, boostSince, planned] = await Promise.all([
       // Mêmes voyageurs que l'automation, préchauffe de 24 h comprise (`waterHeaterGuests`).
       withStayHours(getBookingsAround(today, tomorrowParis())),
       getWaterHeaterStatus(),
       readBoostSince(),
+      readPlannedBoost(),
     ]);
 
     const guests = waterHeaterGuests(bookings, today, tomorrowParis(), currentHour);
     const profile = getWaterHeaterProfile(guests);
-    const manualBoost = keepManualBoost(status, boostSince, now);
+    // Marche forcée planifiée en cours (recharge de l'après-midi) : boost, mode et consigne figés par
+    // l'automation, excusés comme une marche forcée lancée à la main.
+    const manualBoost =
+      plannedActive(planned) || (!boostIsPlanned(planned, boostSince) && keepManualBoost(status, boostSince, now));
     const issues = waterHeaterIssues(guests, currentHour, nowParis().getMinutes(), status, { manualBoost });
 
     const alert = await reportAlerts(

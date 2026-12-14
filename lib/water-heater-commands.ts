@@ -2,7 +2,7 @@ import type { CozytouchDHWMode } from "./types";
 
 /**
  * Les commandes de l'automation du ballon, dans leur **ordre voulu** :
- * 1. boost coupé ;
+ * 1. boost coupé, ou allumé pour une marche forcée planifiée ;
  * 2. mode ;
  * 3. consigne ;
  * 4. **Absence en dernier**, qu'on la pose ou qu'on la lève (commit 8694695 : on ne sait pas si
@@ -60,6 +60,11 @@ export async function applyWaterHeaterCommands(
 
   if (status.boostActive && !target.boost) {
     await run("boost", "boost on → off", () => cmd.setBoostMode(false));
+  }
+  // Marche forcée planifiée (`lib/water-heater-planned.ts`) : seule raison de l'allumer. Le mode
+  // et la consigne sont alors ceux constatés (l'appelant les fige), rien d'autre n'est envoyé.
+  if (target.boost && !status.boostActive) {
+    await run("boost", "boost off → on (marche forcée planifiée)", () => cmd.setBoostMode(true));
   }
   if (status.mode !== target.mode) {
     await run("mode", `mode ${status.mode} → ${target.mode}`, () => cmd.setDHWMode(target.mode));

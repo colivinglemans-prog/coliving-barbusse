@@ -37,6 +37,16 @@ import {
 } from "@/lib/water-heater-log";
 import { heatingFindings } from "@/lib/water-heater-heating";
 import { getOutdoorTemperature } from "@/lib/weather";
+import {
+  boostIsPlanned,
+  eveningCold,
+  isArrivalDay,
+  plannedActive,
+  plannedRecent,
+  rechargeDecision,
+  type PlannedBoost,
+} from "@/lib/water-heater-planned";
+import { readPlannedBoost, savePlannedBoost } from "@/lib/water-heater-planned-state";
 
 /**
  * Pilotage du ballon thermo, toutes les 15 min (cron-job.org).
@@ -120,16 +130,48 @@ export async function GET(request: NextRequest) {
     const guests = waterHeaterGuests(bookings, today, tomorrowParis(), hour);
     const { profile, peak, ...settings } = getExpectedSettings(guests, hour, paris.getMinutes());
     const earlier = entryOlderThan(log, now, PAC_STALL.afterMs, "heatPumpHours");
-    const stalled = heatPumpStalled(status, earlier, now, absenceSince(log, earlier?.at));
+    const planned = await readPlannedBoost();
+    // L'appoint d'une marche forcée planifiée (en cours ou finie depuis moins de 2 h) n'est pas une
+    // PAC à l'arrêt.
+    const stalled = plannedRecent(planned, now)
+      ? null
+      : heatPumpStalled(status, earlier, now, absenceSince(log, earlier?.at));
     const dead = heaterDead(status, entryOlderThan(log, now, HEATER_DEAD.afterMs, "energy"), now);
 
     // Marche forcée lancée à la main sur une eau froide : ni le boost ni le mode ne sont touchés.
     const boostSince = await trackBoostSince(status.boostActive, now, status.isAvailable);
-    const manualBoost = keepManualBoost(status, boostSince, now);
+    // Un boost allumé par la marche forcée planifiée n'est pas une marche forcée lancée à la main.
+    const manualBoost = !boostIsPlanned(planned, boostSince) && keepManualBoost(status, boostSince, now);
+
+    // Recharge de l'après-midi (`lib/water-heater-planned.ts`) : sous 50 °C, marche forcée jusqu'à
+    // 55 °C, 3 h au plus, 14 h-18 h (10 h-14 h le jour d'une arrivée), radiateurs estimés sous 6 kW.
+    const radiators = freshLoad(await readHeatingLoad(), now);
+    const recharge = manualBoost
+      ? ({ action: "none" } as const)
+      : rechargeDecision({
+          current: planned,
+          guests,
+          arrivalDay: isArrivalDay(bookings, today),
+          minuteOfDay: hour * 60 + paris.getMinutes(),
+          water: waterTemperature(status),
+          radiatorsW: radiators ? radiators.totalW : null,
+          now,
+        });
+    let plannedNow: PlannedBoost | null = planned;
+    if (recharge.action === "start") {
+      // Non enregistrée (Redis) : pas lancée, faute de pouvoir l'arrêter proprement.
+      if (await savePlannedBoost(recharge.boost)) plannedNow = recharge.boost;
+    } else if (recharge.action === "stop" && planned) {
+      plannedNow = { ...planned, endedAt: now.toISOString(), endReason: recharge.reason };
+      await savePlannedBoost(plannedNow);
+    }
+
     // Consigne comprise : le boost peut changer la consigne remontée (comportement non vérifié).
-    const target = manualBoost
-      ? { ...settings, boost: true, mode: status.mode, targetTemperature: status.targetTemperature }
-      : settings;
+    // Marche forcée, à la main ou planifiée : mode et consigne figés.
+    const target =
+      manualBoost || plannedActive(plannedNow)
+        ? { ...settings, boost: true, mode: status.mode, targetTemperature: status.targetTemperature }
+        : settings;
 
     // Ordre voulu, une commande par `try`, Absence toujours tentée en dernier
     // (`lib/water-heater-commands.ts`).
@@ -146,7 +188,6 @@ export async function GET(request: NextRequest) {
     // Charge du jour : radiateurs (estimés il y a moins de 20 min) + thermo, pour calibrer le
     // délestage (`recordLoadDay`, `lib/heating-state.ts`). Le thermo est mesuré par son compteur
     // d'énergie depuis la dernière entrée du journal (les états de puissance restent figés).
-    const radiators = freshLoad(await readHeatingLoad(), now);
     const thermoW = thermoPowerW(log[0], status.energyConsumption, now);
     if (radiators && thermoW !== null) {
       await recordLoadDay(today, { totalW: radiators.totalW + thermoW }, now);
@@ -179,6 +220,24 @@ export async function GET(request: NextRequest) {
       recoveredTitle: "Ballon : retour à la normale",
       recoveredBody: "Plus aucun constat : le compteur de la PAC avance de nouveau et le ballon ne signale plus d'erreur.",
     }).catch((e) => console.error("[water-heater-automation] alerte chauffe:", e instanceof Error ? e.message : e));
+
+    if (recharge.action === "start" && plannedNow === recharge.boost) journal.push("recharge de l'après-midi lancée");
+    if (recharge.action === "stop") journal.push(`recharge arrêtée (${recharge.reason})`);
+
+    // Eau froide à 18 h malgré la recharge : priorité 4, deux passages de suite (règle commune).
+    await reportAlerts(
+      "water-heater-evening",
+      eveningCold({ hour, guests, water: waterTemperature(status) })
+        ? [{ id: "cold-18", priority: 4, line: `Eau du thermo à ${waterTemperature(status)} °C à 18 h, ${guests} personne(s).` }]
+        : [],
+      sendWaterHeaterAlert,
+      {
+        title: () => "Ballon : eau froide à 18 h",
+        intro: "Malgré la recharge de l'après-midi : douches tièdes possibles ce soir.",
+        recoveredTitle: "Ballon : contrôle de 18 h terminé",
+        recoveredBody: "L'eau du thermo n'est plus signalée froide (remontée, ou contrôle de 18 h passé).",
+      },
+    ).catch((e) => console.error("[water-heater-automation] alerte eau froide:", e instanceof Error ? e.message : e));
 
     if (journal.length > 0 || (await claimHourlyLogSlot())) {
       await appendWaterHeaterLog(logEntry(now, guests, profile, peak, status, journal));
@@ -219,6 +278,8 @@ export async function GET(request: NextRequest) {
       heatPumpStalled: stalled,
       heaterDead: dead,
       manualBoost,
+      recharge: recharge.action,
+      plannedBoost: plannedNow,
       middleTemperature: status.middleTemperature,
       applied,
       timestamp: now.toISOString(),
