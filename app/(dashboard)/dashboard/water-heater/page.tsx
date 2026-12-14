@@ -122,8 +122,8 @@ export default function WaterHeaterPage() {
             {data.peak && data.peakAbsence
               ? "Heure de pic (4 h 38-7 h, 16 h 38-22 h) : thermo en Absence, le ballon classique fournit l'eau chaude."
               : data.peakAbsence
-                ? "Hors pic : thermo en Éco 55 °C, il gère seul PAC et appoint."
-                : "Thermo en Éco 55 °C à toute heure (12 kVA, plus d'Absence aux heures de pic) : il gère seul PAC et appoint."}
+                ? "Hors pic : thermo en Éco (60 °C en séjour, 50 °C maison vide), il gère seul PAC et appoint."
+                : "Thermo en Éco à toute heure, 60 °C en séjour dès 24 h avant l'arrivée, 50 °C maison vide (12 kVA, jamais d'Absence) : il gère seul PAC et appoint."}
             {" "}Absence constatée : {data.status.absenceActive ? "oui" : "non"}.
             {effectiveRole === "admin" && (
               <button

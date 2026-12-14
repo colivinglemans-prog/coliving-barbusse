@@ -18,12 +18,12 @@ describe("heures de pic : 4 h 38-7 h et 16 h 38-22 h", () => {
   });
 });
 
-describe("réglages à 9 kVA : Éco 55 °C, Absence au pic, jamais de boost", () => {
+describe("réglages à 9 kVA : Éco 60 °C, Absence au pic, jamais de boost", () => {
   it("voyageurs présents : Absence au pic seulement", () => {
     for (const guests of [1, 6, 10, 14, 20]) {
       expect(getExpectedSettings(guests, 19, 0, true), `${guests} pers. 19 h`).toMatchObject({
         mode: "manualEcoActive",
-        targetTemperature: 55,
+        targetTemperature: 60,
         boost: false,
         absence: true,
         peak: true,

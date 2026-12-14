@@ -482,7 +482,7 @@ export function getWaterHeaterProfile(guests: number): WaterHeaterProfile {
  * depuis l'étalement des crons du 21/11/2026 ; avant : :45 pile).
  *
  * Le ballon classique de 300 L, en aval, fournit l'eau chaude pendant ces plages. Hors pic, le
- * thermo est en Éco 55 °C et gère lui-même PAC et appoint (ce qui couvre une PAC bloquée).
+ * thermo est en Éco (60 °C en séjour) et gère lui-même PAC et appoint (ce qui couvre une PAC bloquée).
  * Plages en minutes depuis minuit, heure de Paris.
  */
 export const PEAK_WINDOWS = [
@@ -496,17 +496,27 @@ export function isPeak(hour: number, minute = 0): boolean {
 }
 
 /**
- * Réglages par profil : Éco (`manualEcoActive`) 55 °C occupé, 50 °C vide, jamais de boost
+ * Consigne du thermo pendant un séjour : **60 °C** (plan de délestage, lot 1.1, décision de l'hôte
+ * du 13/12/2026, 55 °C avant). Le thermo alimente le ballon classique de 300 L en série : une eau
+ * qui y entre plus chaude que son thermostat (« 55 °C ou plus », molette approximative) ne le fait
+ * presque jamais démarrer, et ses 3 kW restent hors de la pointe du soir. 60 °C est le plafond de
+ * la PAC (`docs/cozytouch.md`) ; essai maison vide le 13/12 : consigne acceptée.
+ */
+export const OCCUPIED_TARGET_C = 60;
+export const VACANT_TARGET_C = 50;
+
+/**
+ * Réglages par profil : Éco (`manualEcoActive`) 60 °C occupé, 50 °C vide, jamais de boost
  * automatique ; **Absence pendant les heures de pic** quand des voyageurs sont là, à 9 kVA
- * seulement (`peakAbsence`).
+ * seulement (`peakAbsence`) : jamais à 12 kVA, le thermo reste chaud.
  */
 export function getProfileSettings(
   profile: WaterHeaterProfile,
   peak: boolean,
   peakAbsence: boolean = PEAK_ABSENCE,
 ): WaterHeaterProfileSettings {
-  if (profile === "vacant") return { mode: "manualEcoActive", targetTemperature: 50, boost: false, absence: false };
-  return { mode: "manualEcoActive", targetTemperature: 55, boost: false, absence: peak && peakAbsence };
+  if (profile === "vacant") return { mode: "manualEcoActive", targetTemperature: VACANT_TARGET_C, boost: false, absence: false };
+  return { mode: "manualEcoActive", targetTemperature: OCCUPIED_TARGET_C, boost: false, absence: peak && peakAbsence };
 }
 
 /** Réglages attendus : la même fonction pour l'automation, le contrôle et le dashboard. */

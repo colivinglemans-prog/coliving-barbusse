@@ -3,12 +3,12 @@ import { waterHeaterIssues, type HealthStatus } from "@/lib/water-heater-health"
 
 const GROUP = 14;
 
-/** Ballon conforme hors pic : Éco 55 °C, pas d'Absence, bien chaud. */
+/** Ballon conforme hors pic : Éco 60 °C, pas d'Absence, bien chaud. */
 function eco(over: Partial<HealthStatus> = {}): HealthStatus {
   return {
     isAvailable: true,
     mode: "manualEcoActive",
-    targetTemperature: 55,
+    targetTemperature: 60,
     boostActive: false,
     absenceActive: false,
     middleTemperature: 52,
@@ -43,7 +43,7 @@ describe("waterHeaterIssues", () => {
   it("boost, mode ou consigne divergents : signalés", () => {
     expect(ids(eco({ boostActive: true }))).toEqual(["boost-on"]);
     expect(ids(eco({ mode: "manualEcoInactive" }))).toEqual(["mode"]);
-    expect(ids(eco({ targetTemperature: 60 }))).toEqual(["target"]);
+    expect(ids(eco({ targetTemperature: 55 }))).toEqual(["target"]);
   });
 
   it("sonde du milieu absente : signalée", () => {

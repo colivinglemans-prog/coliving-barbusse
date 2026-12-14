@@ -16,7 +16,7 @@ import {
   setBoostMode,
   setTargetTemperature,
 } from "@/lib/cozytouch";
-import { getActiveBookings, getBookingsAround, countGuests, guestsAround } from "@/lib/bookings";
+import { getBookingsAround, waterHeaterGuests, guestsAround } from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
 import { beat } from "@/lib/heartbeat";
@@ -41,7 +41,7 @@ import { getOutdoorTemperature } from "@/lib/weather";
 /**
  * Pilotage du ballon thermo, toutes les 15 min (cron-job.org).
  *
- * Éco 55 °C (50 °C maison vide), jamais de boost automatique. **Absence aux heures de pic**
+ * Éco 60 °C en séjour, dès 24 h avant l'arrivée (50 °C maison vide), jamais de boost automatique. **Absence aux heures de pic**
  * (`PEAK_WINDOWS`, `lib/cozytouch.ts` : 4 h 38-7 h et 16 h 38-22 h) à 9 kVA seulement
  * (`PEAK_ABSENCE`) : plus d'Absence depuis le passage à 12 kVA (06/12/2026).
  *
@@ -73,7 +73,8 @@ export async function GET(request: NextRequest) {
     const hour = paris.getHours();
 
     const [bookings, status, log, connectivity] = await Promise.all([
-      withStayHours(getActiveBookings()),
+      // Arrivées du lendemain comprises : préchauffe 24 h avant l'arrivée (`waterHeaterGuests`).
+      withStayHours(getBookingsAround(today, tomorrowParis())),
       getWaterHeaterStatus(),
       readWaterHeaterLog(24),
       getConnectivity().catch(() => null),
@@ -116,7 +117,7 @@ export async function GET(request: NextRequest) {
       await reportCronRun("water-heater-automation", "Automation de l'eau chaude", sendWaterHeaterAlert, null).catch(() => {});
       return NextResponse.json({ success: true, unreachable: true, connectivity, timestamp: now.toISOString() });
     }
-    const guests = countGuests(bookings, today, hour);
+    const guests = waterHeaterGuests(bookings, today, tomorrowParis(), hour);
     const { profile, peak, ...settings } = getExpectedSettings(guests, hour, paris.getMinutes());
     const earlier = entryOlderThan(log, now, PAC_STALL.afterMs, "heatPumpHours");
     const stalled = heatPumpStalled(status, earlier, now, absenceSince(log, earlier?.at));

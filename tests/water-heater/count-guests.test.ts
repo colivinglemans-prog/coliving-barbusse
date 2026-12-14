@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countGuests, WATER_HEATER_SWITCH_HOUR } from "@/lib/bookings";
+import { countGuests, waterHeaterGuests, WATER_HEATER_SWITCH_HOUR, type GuestCountStay } from "@/lib/bookings";
 import { getWaterHeaterProfile } from "@/lib/cozytouch";
 import type { Beds24Booking } from "@/lib/types";
 
@@ -45,5 +45,52 @@ describe("countGuests", () => {
     const b = [stay("2026-11-10", "2026-11-12", 14)];
     expect(countGuests(b, "2026-11-09", 15)).toBe(0);
     expect(countGuests(b, "2026-11-13", 8)).toBe(0);
+  });
+});
+
+describe("waterHeaterGuests — préchauffe du thermo 24 h avant l'arrivée", () => {
+  const TODAY = "2030-03-10";
+  const TOMORROW = "2030-03-11";
+  const stay = (arrival: string, departure: string, extra: Partial<GuestCountStay> = {}): GuestCountStay => ({
+    arrival,
+    departure,
+    numAdult: 8,
+    numChild: 2,
+    ...extra,
+  });
+
+  it("arrivée demain : comptée dès 17 h aujourd'hui, pas avant", () => {
+    const b = [stay(TOMORROW, "2030-03-13")];
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 16)).toBe(0);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 17)).toBe(10);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 23)).toBe(10);
+  });
+
+  it("arrivée anticipée demain à 12 h : comptée dès 12 h aujourd'hui", () => {
+    const b = [stay(TOMORROW, "2030-03-13", { arrivalHour: 12 })];
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 11)).toBe(0);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 12)).toBe(10);
+  });
+
+  it("arrivée aujourd'hui : comptée toute la journée, même avant 11 h", () => {
+    const b = [stay(TODAY, "2030-03-13")];
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 2)).toBe(10);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 11)).toBe(10);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 20)).toBe(10);
+  });
+
+  it("séjour en cours et arrivée demain : les deux comptés le soir", () => {
+    const b = [stay("2030-03-08", TOMORROW, { numAdult: 4, numChild: 0 }), stay(TOMORROW, "2030-03-14")];
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 10)).toBe(4);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 18)).toBe(14);
+  });
+
+  it("countGuests, lui, ne compte pas la préchauffe (risque de dépassement, chauffage)", () => {
+    const b = [stay(TOMORROW, "2030-03-13")];
+    expect(countGuests(b, TODAY, 20)).toBe(0);
+  });
+
+  it("maison vide, rien demain : 0", () => {
+    expect(waterHeaterGuests([stay("2030-03-12", "2030-03-14")], TODAY, TOMORROW, 20)).toBe(0);
   });
 });

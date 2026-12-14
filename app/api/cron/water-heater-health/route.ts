@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyCronAuth } from "@sejour/socle/lib/cron-auth";
 import { getWaterHeaterStatus, getWaterHeaterProfile, keepManualBoost } from "@/lib/cozytouch";
 import { readBoostSince } from "@/lib/water-heater-log";
-import { getActiveBookings, countGuests } from "@/lib/bookings";
+import { getBookingsAround, waterHeaterGuests } from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
 import { reportAlerts, reportCronRun } from "@/lib/alert-memory";
 import { waterHeaterIssues } from "@/lib/water-heater-health";
-import { todayParis, currentHourParis, nowParis } from "@sejour/socle/lib/time";
+import { todayParis, currentHourParis, nowParis, tomorrowParis } from "@sejour/socle/lib/time";
 import { beat } from "@/lib/heartbeat";
 
 /**
@@ -37,12 +37,13 @@ export async function GET(request: NextRequest) {
 
     const now = new Date();
     const [bookings, status, boostSince] = await Promise.all([
-      withStayHours(getActiveBookings()),
+      // Mêmes voyageurs que l'automation, préchauffe de 24 h comprise (`waterHeaterGuests`).
+      withStayHours(getBookingsAround(today, tomorrowParis())),
       getWaterHeaterStatus(),
       readBoostSince(),
     ]);
 
-    const guests = countGuests(bookings, today, currentHour);
+    const guests = waterHeaterGuests(bookings, today, tomorrowParis(), currentHour);
     const profile = getWaterHeaterProfile(guests);
     const manualBoost = keepManualBoost(status, boostSince, now);
     const issues = waterHeaterIssues(guests, currentHour, nowParis().getMinutes(), status, { manualBoost });

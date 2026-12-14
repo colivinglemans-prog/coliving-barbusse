@@ -15,10 +15,10 @@ describe("12 kVA : plus d'Absence aux heures de pic", () => {
     expect(PEAK_ABSENCE).toBe(false);
   });
 
-  it("à 12 kVA, voyageurs présents à 19 h : Éco 55 °C sans Absence", () => {
+  it("à 12 kVA, voyageurs présents à 19 h : Éco 60 °C sans Absence", () => {
     expect(getExpectedSettings(16, 19, 0, false)).toMatchObject({
       mode: "manualEcoActive",
-      targetTemperature: 55,
+      targetTemperature: 60,
       absence: false,
       peak: true,
     });
