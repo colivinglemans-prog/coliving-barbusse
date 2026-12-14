@@ -1,6 +1,6 @@
 /**
  * Annulation des réglages temporaires depuis le dashboard : consigne temporaire (DELETE), verrou
- * qui l'arrête, annulation d'override par zone. L'autorisation (403 viewer) est testée dans
+ * qui l'arrête, annulation d'override par zone, confirmation d'un forçage confort étendu. L'autorisation (403 viewer) est testée dans
  * `tests/security/routes.test.ts` : ici l'admin passe. Heatzy et Redis simulés ; données inventées.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   boosts: {} as Record<string, SetpointBoost>,
   overrides: {} as Record<string, { mode: string; until: string; setAt: string }>,
   refuseTemps: false,
+  guests: 0,
   setDeviceTemperatures: vi.fn(async (_did: string, _cft: number, _eco: number) => {}),
   setDeviceMode: vi.fn(async (_did: string, _mode: string) => {}),
   clearOverride: vi.fn(async (_did: string) => {}),
@@ -58,12 +59,13 @@ vi.mock("@/lib/heatzy", () => ({
 }));
 vi.mock("@/lib/bookings", () => ({
   getActiveBookings: async () => [],
+  countGuests: () => h.guests,
   getBookingsWithArchive: async () => [],
 }));
 vi.mock("@/lib/stay-hours", () => ({ withStayHours: async <T,>(p: Promise<T>) => p }));
 
 import { DELETE as deleteBoost } from "@/app/api/dashboard/heating/setpoint-boost/route";
-import { DELETE as deleteOverride } from "@/app/api/dashboard/heating/override/route";
+import { DELETE as deleteOverride, POST as postOverride } from "@/app/api/dashboard/heating/override/route";
 import { POST as postLock } from "@/app/api/dashboard/heating/lock/route";
 
 const del = (path: string) => new NextRequest(`https://example.test${path}`, { method: "DELETE" });
@@ -76,6 +78,7 @@ beforeEach(() => {
   h.boosts = {};
   h.overrides = {};
   h.refuseTemps = false;
+  h.guests = 0;
   h.setDeviceTemperatures.mockClear();
   h.setDeviceMode.mockClear();
   h.clearOverride.mockClear();
@@ -133,5 +136,45 @@ describe("DELETE override par zone", () => {
     expect(res.status).toBe(200);
     expect(h.clearOverride.mock.calls.map(([d]) => d)).toEqual(["d2"]);
     expect(h.setDeviceMode.mock.calls.map(([d]) => d)).toEqual(["d2"]);
+  });
+});
+
+describe("POST override — forçage confort sur 5 radiateurs ou plus (lot 1.4)", () => {
+  const post = (body: Record<string, unknown>) =>
+    postOverride(
+      new NextRequest("https://example.test/api/dashboard/heating/override", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    );
+  const twoOthers = () => {
+    h.overrides.x1 = { mode: "cft", until: LATER, setAt: NOW.toISOString() };
+    h.overrides.x2 = { mode: "cft", until: LATER, setAt: NOW.toISOString() };
+  };
+
+  it("voyageurs là, 5 au total : 409 avec l'avertissement, rien de posé", async () => {
+    h.guests = 12;
+    twoOthers();
+    const res = await post({ zoneId: "z1", mode: "cft", hours: 2 });
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json).toMatchObject({ needsConfirm: true, count: 5 });
+    expect(json.error).toContain("Risque de disjonction");
+    expect(h.setDeviceMode).not.toHaveBeenCalled();
+  });
+
+  it("confirmé : posé", async () => {
+    h.guests = 12;
+    twoOthers();
+    const res = await post({ zoneId: "z1", mode: "cft", hours: 2, confirm: true });
+    expect(res.status).toBe(200);
+    expect(h.setDeviceMode).toHaveBeenCalledTimes(3);
+  });
+
+  it("maison vide, ou éco : pas de confirmation", async () => {
+    twoOthers();
+    expect((await post({ zoneId: "z1", mode: "cft", hours: 2 })).status).toBe(200);
+    h.guests = 12;
+    expect((await post({ zoneId: "z1", mode: "eco", hours: 2 })).status).toBe(200);
   });
 });

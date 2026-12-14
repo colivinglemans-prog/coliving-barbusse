@@ -16,6 +16,7 @@ const NOON = new Date("2030-01-16T11:02:00Z");
 const h = vi.hoisted(() => ({
   attrs: {} as Record<string, Record<string, unknown>>,
   guests: 0,
+  zoneMode: "cft",
   overrides: {} as Record<string, { mode: string; until: string; setAt: string }>,
   risk: null as PowerRisk | null,
   lowered: new Set<string>() as Set<string> | null,
@@ -55,7 +56,7 @@ vi.mock("@/lib/heatzy", () => ({
     ),
 }));
 vi.mock("@/lib/heating-schedule", () => ({
-  expectedHeatingMode: () => ({ situation: h.guests > 0 ? "occupied" : "vacant", mode: h.guests > 0 ? "cft" : null }),
+  expectedHeatingMode: () => ({ situation: h.guests > 0 ? "occupied" : "vacant", mode: h.guests > 0 ? h.zoneMode : null }),
   resetTarget: () => ({ mode: "cft", occupied: h.guests > 0 }),
 }));
 vi.mock("@/lib/bookings", () => ({ getActiveBookings: async () => [], countGuests: () => h.guests }));
@@ -119,6 +120,7 @@ beforeEach(() => {
     c7: { cft_temp: 200, eco_temp: 150 },
   };
   h.guests = 0;
+  h.zoneMode = "cft";
   h.overrides = {};
   h.risk = null;
   h.lowered = new Set();
@@ -251,5 +253,20 @@ describe("heating-reset — le passage de 0 h 12 garde la baisse", () => {
     vi.setSystemTime(new Date("2030-01-15T23:12:00Z"));
     await runReset();
     expect(tempsSentTo("c1")).toEqual([[180, 150]]);
+  });
+});
+
+describe("heating-automation — forçage confort compté dans l'estimation (lot 1.4)", () => {
+  it("zones en éco, une chambre forcée en confort : elle compte comme un radiateur qui chauffe", async () => {
+    vi.setSystemTime(NOON);
+    h.guests = 3;
+    h.zoneMode = "eco";
+    for (const did of ["r1", "c1", "c7"]) h.attrs[did] = { ...h.attrs[did], cur_temp: 170, Heating_state: 0 };
+    const sans = (await runAutomation()).estimatedLoadW;
+    const until = new Date(NOON.getTime() + 3600_000).toISOString();
+    h.overrides.c1 = { mode: "cft", until, setAt: until };
+    const avec = (await runAutomation()).estimatedLoadW;
+    expect(sans).toBe(0);
+    expect(avec).toBeGreaterThan(0);
   });
 });

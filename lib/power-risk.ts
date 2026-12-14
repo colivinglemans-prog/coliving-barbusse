@@ -120,3 +120,28 @@ export function riskSetpointAction(input: {
 export function countComfortOverrides(overrides: Readonly<Record<string, { mode: string }>>): number {
   return Object.values(overrides).filter((o) => o.mode === "cft").length;
 }
+
+/**
+ * Forçage confort posé depuis le dashboard (lot 1.4) : nombre de radiateurs forcés en confort
+ * **après** la pose, et s'il faut demander confirmation (« risque de disjonction ») : mode confort,
+ * voyageurs là, et au moins `FALLBACK_RULES.minComfortOverrides` radiateurs forcés au total — le
+ * seuil qui déclenche aussi le risque du soir. `null` = rien à demander.
+ */
+export function comfortOverrideWarning(input: {
+  mode: string;
+  existing: Readonly<Record<string, { mode: string }>>;
+  dids: readonly string[];
+  guests: number;
+}): { count: number; message: string } | null {
+  if (input.mode !== "cft" || input.guests <= 0) return null;
+  const targeted = new Set(input.dids);
+  const others = Object.entries(input.existing).filter(([did, o]) => o.mode === "cft" && !targeted.has(did)).length;
+  const count = others + targeted.size;
+  if (count < FALLBACK_RULES.minComfortOverrides) return null;
+  return {
+    count,
+    message:
+      `Risque de disjonction : ${count} radiateurs seraient forcés en confort, avec ${input.guests} voyageur(s) dans la maison. ` +
+      "Le soir (21 h 23 - 1 h 23), les chambres seront baissées d'1 °C. Confirmer le forçage ?",
+  };
+}

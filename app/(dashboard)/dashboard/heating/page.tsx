@@ -214,6 +214,12 @@ export default function HeatingPage() {
         : await fetch(`/api/dashboard/heating/${kind}?${query}`, { method: "DELETE" });
       // Une erreur Vercel (page HTML) n'est pas du JSON : « Erreur » plutôt qu'un message d'analyse.
       const json = await res.json().catch(() => ({}));
+      // Forçage confort sur 5 radiateurs ou plus, voyageurs là : l'avertissement, puis la même
+      // demande confirmée (lot 1.4 du plan de délestage).
+      if (res.status === 409 && json.needsConfirm && body) {
+        if (window.confirm(json.error)) await handleTimed(kind, target, { ...body, confirm: true });
+        return;
+      }
       if (!res.ok) throw new Error(json.error ?? "Erreur");
       setError(null);
       // Pose ou annulation partielle : le dire plutôt que laisser croire que toute la zone a suivi.

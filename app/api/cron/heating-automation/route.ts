@@ -367,7 +367,10 @@ export async function GET(request: NextRequest) {
       const load = estimateRadiatorLoad(readings, (r) =>
         {
           const zone = zonesById.get(r.zoneId);
-          return expectedSetpoint(zoneModes.get(r.zoneId) ?? null, r, zone ? effectiveZone(zone, r.did) : {});
+          // Un radiateur forcé (override du dashboard) chauffe selon le mode forcé, pas celui de sa
+          // zone : un forçage confort pendant l'éco de la zone compte en confort (lot 1.4).
+          const mode = overrides[r.did]?.mode ?? zoneModes.get(r.zoneId) ?? null;
+          return expectedSetpoint(mode, r, zone ? effectiveZone(zone, r.did) : {});
         },
       );
       // Seules les zones qui visent le confort peuvent céder quelque chose.

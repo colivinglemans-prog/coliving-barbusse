@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  comfortOverrideWarning,
   countComfortOverrides,
   fallbackRiskReasons,
   inRiskWindow,
@@ -175,5 +176,24 @@ describe("countComfortOverrides", () => {
     const o = (mode: string) => ({ mode });
     expect(countComfortOverrides({ a: o("cft"), b: o("cft"), c: o("eco"), d: o("fro") })).toBe(2);
     expect(countComfortOverrides({})).toBe(0);
+  });
+});
+
+describe("comfortOverrideWarning — forçage confort posé du dashboard", () => {
+  const cft = { mode: "cft" };
+  const base = { mode: "cft", existing: { a: cft, b: cft, c: { mode: "eco" } }, dids: ["d", "e"], guests: 4 };
+
+  it("5 au total avec des voyageurs : avertissement", () => {
+    expect(comfortOverrideWarning({ ...base, dids: ["d", "e", "f"] })?.count).toBe(5);
+  });
+
+  it("4 au total, ou maison vide, ou mode éco : rien", () => {
+    expect(comfortOverrideWarning(base)).toBeNull();
+    expect(comfortOverrideWarning({ ...base, dids: ["d", "e", "f"], guests: 0 })).toBeNull();
+    expect(comfortOverrideWarning({ ...base, dids: ["d", "e", "f"], mode: "eco" })).toBeNull();
+  });
+
+  it("un radiateur déjà forcé en confort et visé de nouveau ne compte qu'une fois", () => {
+    expect(comfortOverrideWarning({ ...base, dids: ["a", "b", "d", "e"] })).toBeNull();
   });
 });
