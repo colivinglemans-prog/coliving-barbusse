@@ -570,7 +570,9 @@ classe désormais le chemin décodé (`classifyPath`) et répond **400** à un c
 de `ENCODED_PATH_MATCHERS`, **recopiés littéralement** : à revérifier à chaque montée du socle.
 Aucun chemin du dashboard ne contient de `/` encodé (paramètres en query string, ids numériques).
 Langue de `/` et anciennes URLs restent jugées sur le chemin brut, avant la classification.
-Workflows `post-deploy` et `surveillance` épinglés sur le SHA v4.2.0 : contrôle `security.encodedPaths`
+Workflow `post-deploy` épinglé sur le SHA v4.2.0, `surveillance` sur le SHA v4.6.0 depuis le 2026-12-20 avec
+`confirm_run_status: true` (un premier échec non confirmé laisse le run vert : plus d'e-mail GitHub ; le
+post-deploy reste rouge dès le premier échec) : contrôle `security.encodedPaths`
 (`full`) et **règle des deux relevés** (alerte au 2e échec de suite) ; `post-deploy` transmet
 `environment` et ne passe `BEDS24_MONITOR_TOKEN` qu'en production (quota Beds24 épuisé chez
 Albiez par les post-deploy preview + production simultanés). La mémoire d'alertes de Barbusse

@@ -76,7 +76,7 @@ jobs:
       contents: read
       issues: write
       actions: read
-    uses: colivinglemans-prog/sejour-socle/.github/workflows/deploy-checks.yml@f5165f9da751b2c38ddd71accc1a3d60e9e01b60 # v4.2.0
+    uses: colivinglemans-prog/sejour-socle/.github/workflows/deploy-checks.yml@634e913ebf8737753a953c9f4cb9279b4f4d6bf7 # v4.6.0
     with:
       site_name: Coliving Barbusse
       level: ${{ needs.niveau.outputs.level }}
@@ -84,6 +84,9 @@ jobs:
       alert: true
       # « La surveillance a sauté » : plus aucun run vert depuis 26 h. Vérifié au passage quotidien.
       max_green_age_hours: ${{ needs.niveau.outputs.level == 'full' && 26 || 0 }}
+      # Run vert sur un premier échec non confirmé (socle v4.6.0) : GitHub n'envoie plus d'e-mail
+      # pour un contrôle qui repasse au vert au passage suivant. Jamais dans post-deploy.yml.
+      confirm_run_status: true
       run_label: ${{ needs.niveau.outputs.level }}
     secrets:
       BEDS24_MONITOR_TOKEN: ${{ secrets.BEDS24_MONITOR_TOKEN }}

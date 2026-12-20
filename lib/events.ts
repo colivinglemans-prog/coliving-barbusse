@@ -26,6 +26,11 @@ export type { LocalEvent };
 
 /** L'organisateur de presque tout ce qui se court au Mans — une seule écriture pour le nommer. */
 const ACO = { name: "Automobile Club de l'Ouest", url: "https://www.lemans.org/" };
+/** Association loi 1901 qui organise les 24 Heures Rollers (24rollers.com, mentions légales). */
+const TRIBU_ROLLERS = { name: "La Tribu Rollers", url: "https://www.24rollers.com/" };
+/** Éditeur du site de la série (porschesprintchallenge.fr, mentions légales) — pas Porsche France. */
+const PORSCHE_CLUB = { name: "Porsche Club Motorsport France", url: "https://www.porschesprintchallenge.fr/" };
+const PORSCHE_SPRINT = { name: "Porsche Sprint Challenge France", url: "https://www.porschesprintchallenge.fr/" };
 
 /**
  * Les événements connus du Mans et leurs dates.
@@ -49,16 +54,32 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
   { key: "24h-moto-2026", name: "24 Heures Moto 2026", start: "2026-04-18", end: "2026-04-19", confirmed: true },
   { key: "rallye-sarthe-2026", name: "Rallye de la Sarthe 2026", start: "2026-05-02", end: "2026-05-02", confirmed: true },
   { key: "motogp-2026", name: "MotoGP France 2026", start: "2026-05-08", end: "2026-05-10", confirmed: true },
-  { key: "sws-karting-2026", name: "SWS Karting Finals 2026", start: "2026-05-20", end: "2026-05-23", confirmed: true },
+  // Champs JSON-LD relevés le 2026-12-20 (Search Console). Plateau : Sodi World Series
+  // (sodiwseries.com, annonce des Finales 2026 au Mans). Pas d'`organizer` : aucune page ne dit
+  // « organisé par ».
+  {
+    key: "sws-karting-2026", name: "SWS Karting Finals 2026", start: "2026-05-20", end: "2026-05-23", confirmed: true,
+    performer: { name: "Sodi World Series", url: "https://www.sodiwseries.com/" },
+  },
   { key: "test-24h-2026", name: "Journée Test 24 Heures du Mans 2026", start: "2026-06-01", end: "2026-06-07", confirmed: true },
   { key: "24h-mans-2026", name: "24 Heures du Mans 2026", start: "2026-06-11", end: "2026-06-15", confirmed: true },
   { key: "classic-2026", name: "Le Mans Classic 2026", start: "2026-07-02", end: "2026-07-05", confirmed: true },
-  { key: "24h-rollers-2026", name: "24 Heures Rollers 2026", start: "2026-07-11", end: "2026-07-12", confirmed: true },
+  // Organisateur : association La Tribu Rollers (24rollers.com, mentions légales, 2026-12-20).
+  {
+    key: "24h-rollers-2026", name: "24 Heures Rollers 2026", start: "2026-07-11", end: "2026-07-12", confirmed: true,
+    url: "https://www.24rollers.com/",
+    organizer: TRIBU_ROLLERS,
+  },
   { key: "rotax-karting-2026", name: "Rotax Max Challenge Karting 2026", start: "2026-07-15", end: "2026-07-18", confirmed: true },
   { key: "23h60-2026", name: "23H60 2026", start: "2026-08-21", end: "2026-08-23", confirmed: true },
   { key: "24h-velo-2026", name: "24 Heures Vélo 2026", start: "2026-08-29", end: "2026-08-30", confirmed: true },
   // Calendrier officiel lemans.org : "Porsche Sprint Challenge" seul (pas de F4 au Mans en 2026).
-  { key: "porsche-sprint-2026", name: "Porsche Sprint Challenge France 2026", start: "2026-09-11", end: "2026-09-12", confirmed: true },
+  {
+    key: "porsche-sprint-2026", name: "Porsche Sprint Challenge France 2026", start: "2026-09-11", end: "2026-09-12", confirmed: true,
+    url: "https://www.porschesprintchallenge.fr/",
+    organizer: PORSCHE_CLUB,
+    performer: PORSCHE_SPRINT,
+  },
   // Les entrées reliées à un article portent en plus l'organisateur, le plateau et la billetterie
   // officielle : ce sont les champs `organizer`, `performer` et `offers` du nœud JSON-LD `Event`
   // que la Search Console réclame. Toujours l'organisateur véritable, jamais nous ; toujours sa
@@ -101,7 +122,14 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
   { key: "exclusive-drive-2027", name: "Exclusive Drive 2027", start: "2027-03-19", end: "2027-03-21", confirmed: true },
   // Dates du calendrier officiel de l'ACO du 2026-10-13 (lemans.org), relevé le 2026-12-08. Le week-end de la
   // Fun Cup qui suit les pré-tests n'a pas de date publiée : pas d'entrée.
-  { key: "superbike-2027", name: "Superbike 2027", start: "2027-03-18", end: "2027-03-21", confirmed: true },
+  // Organisateur et plateau : calendrier FSBK 2027 publié par la FFM, repris par lerepairedesmotards.com
+  // (« 19 - 21 mars : Le Mans (72) - Moto-Club ASM 24 Heures ACO »), relevé le 2026-12-20. Course du
+  // 19 au 21, l'ACO ouvre le circuit le 18 : on garde ses dates.
+  {
+    key: "superbike-2027", name: "Superbike 2027", start: "2027-03-18", end: "2027-03-21", confirmed: true,
+    organizer: { name: "Moto-Club ASM 24 Heures ACO" },
+    performer: { name: "Championnat de France Superbike", url: "https://www.ffmoto.org/" },
+  },
   { key: "pre-tests-24h-moto-2027", name: "Pré-tests 24 Heures Motos 2027", start: "2027-03-23", end: "2027-03-24", confirmed: true },
   // 50e édition, dates officielles annoncées par l'ACO le 2026-09-29. La projection
   // d'avant (16-19 avril) était fausse d'une semaine.
@@ -113,9 +141,14 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
   },
   // Calendrier MotoGP 2027 publié par Dorna le 2026-09-25 : course le dimanche 16 mai.
   // Le 7-9 mai que diffusaient les revendeurs de billets était faux.
-  // Pas d'`organizer` : le promoteur du GP n'a pas été vérifié, on ne le devine pas.
+  // Organisateur : PHA (SAS, mentions légales de gpfrancemoto.com, relevé le 2026-12-20). Billetterie
+  // officielle sans prix déclaré : le billet de base est en promotion jusqu'au 16 avril (125 € au lieu
+  // de 130 €), un prix figé dans une page statique serait faux une partie de l'année.
   {
     key: "motogp-2027", name: "MotoGP France 2027", start: "2027-05-14", end: "2027-05-16", confirmed: true,
+    url: "https://www.gpfrancemoto.com/",
+    organizer: { name: "PHA", url: "https://www.gpfrancemoto.com/" },
+    tickets: { url: "https://www.gpfrancemoto.com/fr/offres/enceinte-generale" },
     performer: { name: "FIM MotoGP World Championship", url: "https://www.motogp.com/" },
   },
   // Semaine des essais 2027 transposée de 2026 (du lundi au dimanche avant la course) : dates non
@@ -132,20 +165,37 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
     url: "https://www.lemansclassic.com/",
     // Co-organisé avec l'ACO ; Peter Auto porte l'événement et sa billetterie.
     organizer: { name: "Peter Auto", url: "https://www.peterauto.fr/" },
+    // Série invitée nommée sur lemansclassic.com (« support grids », relevé le 2026-12-20) ; billetterie
+    // de l'ACO ouverte, prix 2027 pas encore publiés.
+    performer: { name: "Group C Racing" },
+    tickets: { url: "https://ticket.lemansclassic.com/" },
   },
   // Calendrier ACO du 2026-10-13, relevé le 2026-12-08.
-  { key: "24h-rollers-2027", name: "24 Heures Rollers 2027", start: "2027-07-10", end: "2027-07-11", confirmed: true },
+  // Entrée du public gratuite (24rollers.com/en/accespublic : « free entry for all », relevé le 2026-12-20).
+  {
+    key: "24h-rollers-2027", name: "24 Heures Rollers 2027", start: "2027-07-10", end: "2027-07-11", confirmed: true,
+    url: "https://www.24rollers.com/",
+    organizer: TRIBU_ROLLERS,
+    tickets: { url: "https://www.24rollers.com/en/accespublic", price: { amount: 0, currency: "EUR" } },
+  },
   { key: "rotax-karting-2027", name: "Rotax Max Challenge International Trophy 2027", start: "2027-07-14", end: "2027-07-17", confirmed: true },
   {
     // Dates annoncées par l'organisateur (« Rendez-vous les 28 & 29 août 2027 »), relevé du 2026-11-08.
     key: "24h-velo-2027", name: "24 Heures Vélo 2027", start: "2027-08-28", end: "2027-08-29", confirmed: true,
     url: "https://www.24heuresvelo.fr/",
+    // Mentions légales de 24heuresvelo.fr (relevé le 2026-12-20). Pas de plateau : course ouverte.
+    organizer: { name: "OC Sport Outdoor", url: "https://www.24heuresvelo.fr/" },
   },
   // Automne 2027 : calendrier officiel de l'ACO du 2026-10-13 (lemans.org, « L'Automobile Club de
   // l'Ouest dévoile son calendrier 2027 »), relevé le 2026-12-08. Ajoutés avant de rouvrir les ventes
   // de septembre à décembre 2027 dans Beds24 (décision de l'exploitant du 2026-12-08).
   { key: "23h60-2027", name: "23H60 2027", start: "2027-08-21", end: "2027-08-22", confirmed: true },
-  { key: "porsche-sprint-2027", name: "Porsche Sprint Challenge France 2027", start: "2027-09-10", end: "2027-09-11", confirmed: true },
+  {
+    key: "porsche-sprint-2027", name: "Porsche Sprint Challenge France 2027", start: "2027-09-10", end: "2027-09-11", confirmed: true,
+    url: "https://www.porschesprintchallenge.fr/",
+    organizer: PORSCHE_CLUB,
+    performer: PORSCHE_SPRINT,
+  },
   {
     // 42e édition, « les 18 et 19 septembre » (ACO et 24h-camions.com).
     key: "24h-camions-2027", name: "24 Heures Camions 2027", start: "2027-09-18", end: "2027-09-19", confirmed: true,
@@ -155,7 +205,12 @@ export const LE_MANS_EVENTS: LocalEvent[] = [
   },
   { key: "iame-karting-2027", name: "Eurocup IAME 2027", start: "2027-10-06", end: "2027-10-10", confirmed: true },
   { key: "slalom-aco-2027", name: "Inter Écurie / Slalom ACO 2027", start: "2027-10-16", end: "2027-10-17", confirmed: true },
-  { key: "tte-2027", name: "Trophée Tourisme Endurance 2027", start: "2027-11-05", end: "2027-11-07", confirmed: true },
+  // Organisateur : TTE, Le Mans (trophee-endurance.fr, mentions légales, relevé le 2026-12-20).
+  {
+    key: "tte-2027", name: "Trophée Tourisme Endurance 2027", start: "2027-11-05", end: "2027-11-07", confirmed: true,
+    url: "https://www.trophee-endurance.fr/",
+    organizer: { name: "Trophée Tourisme Endurance", url: "https://www.trophee-endurance.fr/" },
+  },
 ];
 
 /**
