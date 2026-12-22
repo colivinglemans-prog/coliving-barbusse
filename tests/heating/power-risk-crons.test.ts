@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   readings: [] as PowerReading[],
   shed: null as ShedState | null,
   modesSent: [] as Array<[string, string]>,
+  events: [] as Array<{ kind: string; detail?: string }>,
   setDeviceTemperatures: vi.fn(async (_did: string, _cft: number, _eco: number) => {}),
 }));
 
@@ -81,6 +82,11 @@ vi.mock("@/lib/power-risk-state", async () => {
     },
   };
 });
+vi.mock("@/lib/power-journal-state", () => ({
+  appendPowerEvent: async (e: { kind: string; detail?: string }) => {
+    h.events.push(e);
+  },
+}));
 vi.mock("@/lib/power-reading-state", () => ({ readPowerReadings: async () => [...h.readings] }));
 vi.mock("@/lib/stay-hours", () => ({ withStayHours: async <T,>(p: Promise<T>) => p }));
 vi.mock("@/lib/heating-locks", () => ({ locksToRelease: () => [] }));
@@ -139,6 +145,7 @@ beforeEach(() => {
   h.readings = [];
   h.shed = null;
   h.modesSent = [];
+  h.events = [];
   h.setDeviceTemperatures.mockClear();
 });
 
@@ -397,5 +404,35 @@ describe("heating-automation — un étage en éco à 47 A mesurés (lot 1.2)", 
     h.guests = 0;
     h.readings = [at(0, 50), at(1, 50)];
     expect((await runAutomation()).measuredShedZone).toBeNull();
+  });
+});
+
+describe("heating-automation — journal du délestage (lot 1.5)", () => {
+  const at = (minAgo: number, a: number, shed = true): PowerReading => ({
+    at: new Date(Date.now() - minAgo * 60_000).toISOString(),
+    a,
+    b: 0,
+    c: 0,
+    peakA: a,
+    shed,
+  });
+
+  it("premier calcul : rien au journal ; puis risque, étage, et leur fin", async () => {
+    h.guests = 16;
+    h.readings = [at(0, 20, false)];
+    await runAutomation();
+    expect(h.events).toEqual([]);
+
+    vi.setSystemTime(new Date(EVENING.getTime() + 15 * 60_000));
+    h.readings = [at(0, 48), at(1, 48)];
+    await runAutomation();
+    expect(h.events.map((e) => e.kind)).toEqual(["risk-on", "floor-on"]);
+    expect(h.events[1].detail).toBe("dernier");
+
+    vi.setSystemTime(new Date(EVENING.getTime() + 30 * 60_000));
+    h.readings = [at(0, 30, false)];
+    h.events = [];
+    await runAutomation();
+    expect(h.events.map((e) => e.kind).sort()).toEqual(["floor-off", "risk-off"]);
   });
 });

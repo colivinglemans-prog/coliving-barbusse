@@ -11,6 +11,17 @@ export const POWER_READINGS_KEY = redisKey("power", "readings");
 /** La liste disparaît 2 h après la dernière mesure : un Shelly muet ne laisse rien de vieux. */
 const READINGS_TTL = 2 * 3600;
 
+/** La dernière mesure gardée, avant d'écrire la nouvelle (journal : le relais a-t-il changé ?). */
+export async function readLatestReading(): Promise<PowerReading | null> {
+  try {
+    const v = await getRedis().lindex(POWER_READINGS_KEY, 0);
+    const parsed = typeof v === "string" ? (JSON.parse(v) as unknown) : v;
+    return isPowerReading(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Lève si Redis refuse : la route répond alors 503, le Shelly réessaiera à la minute suivante. */
 export async function savePowerReading(reading: PowerReading): Promise<void> {
   const redis = getRedis();

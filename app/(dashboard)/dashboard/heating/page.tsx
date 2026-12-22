@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import DashboardNav from "@/components/dashboard/DashboardNav";
 import HeatingZoneCard from "@/components/dashboard/HeatingZoneCard";
+import PowerCard from "@/components/dashboard/PowerCard";
 import type { HeatzyDevice } from "@/lib/types";
 import type { TempTrend } from "@/components/dashboard/HeatingDeviceCard";
 
@@ -468,6 +469,9 @@ export default function HeatingPage() {
             </div>
           </div>
         </div>
+
+        {/* Délestage : courant de la maison mesuré par le Shelly (lot 1.5) */}
+        <PowerCard />
 
         {/* Heating rules */}
         {data?.currentRule && (

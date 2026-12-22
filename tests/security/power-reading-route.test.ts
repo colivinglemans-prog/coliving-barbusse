@@ -5,10 +5,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const h = vi.hoisted(() => ({ saved: [] as unknown[], fail: false, redis: true }));
+const h = vi.hoisted(() => ({ saved: [] as unknown[], fail: false, redis: true, journaled: [] as unknown[][] }));
 
 vi.mock("@/lib/redis", () => ({ hasRedis: () => h.redis }));
+vi.mock("@/lib/power-journal-state", () => ({
+  journalReading: async (...args: unknown[]) => {
+    h.journaled.push(args);
+  },
+}));
 vi.mock("@/lib/power-reading-state", () => ({
+  readLatestReading: async () => ({ at: "2030-01-15T20:00:00Z", a: 30, b: 0, c: 0, peakA: 30, shed: false }),
   savePowerReading: async (r: unknown) => {
     if (h.fail) throw new Error("upstash down");
     h.saved.push(r);
@@ -34,6 +40,7 @@ beforeEach(() => {
   h.saved = [];
   h.fail = false;
   h.redis = true;
+  h.journaled = [];
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -44,6 +51,10 @@ describe("POST /api/power/reading", () => {
     expect(await res.json()).toEqual({ ok: true });
     expect(h.saved).toHaveLength(1);
     expect(h.saved[0]).toMatchObject(BODY);
+    // Journal du jour (lot 1.5) : la mesure et la précédente, pour l'événement du 300 L.
+    expect(h.journaled).toHaveLength(1);
+    expect(h.journaled[0][0]).toMatchObject(BODY);
+    expect(h.journaled[0][1]).toMatchObject({ a: 30, shed: false });
   });
 
   it("secret retiré des blancs de bord, comme le webhook Beds24", async () => {
@@ -64,6 +75,13 @@ describe("POST /api/power/reading", () => {
     expect((await call(BODY)).status).toBe(401);
     expect((await call(BODY, "")).status).toBe(401);
     expect(h.saved).toHaveLength(0);
+  });
+
+  it("mesure refusée ou non enregistrée : rien au journal", async () => {
+    await call(BODY, "nope");
+    h.fail = true;
+    await call(BODY);
+    expect(h.journaled).toHaveLength(0);
   });
 
   it("JSON illisible ou mesure invalide : 400", async () => {

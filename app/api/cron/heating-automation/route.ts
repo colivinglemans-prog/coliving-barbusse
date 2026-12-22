@@ -31,6 +31,7 @@ import {
 import { readLoweredDevices, readPowerRisk, saveLoweredDevices, savePowerRisk } from "@/lib/power-risk-state";
 import { measuredFloorShed, measuredRiskReasons, summarizeReadings } from "@/lib/power-reading";
 import { readPowerReadings } from "@/lib/power-reading-state";
+import { appendPowerEvent } from "@/lib/power-journal-state";
 import { locksToRelease } from "@/lib/heating-locks";
 import { withStayHours } from "@/lib/stay-hours";
 import { runDepartureLockCheck, runDepartureLockCheckSummer } from "@/lib/departure-lock";
@@ -311,6 +312,10 @@ export async function GET(request: NextRequest) {
       const detail = measure
         ? `pointe ${measure.peakA} A${measure.shed ? ", 300 L délesté par le Shelly" : ""}`
         : `sans mesure, ${guests} voyageur(s), ${comfortOverrides} forçage(s) confort`;
+      // Journal du délestage (lot 1.5) : seulement un vrai changement, pas le premier calcul.
+      if (prevRisk) {
+        await appendPowerEvent({ at: now.toISOString(), kind: risk.active ? "risk-on" : "risk-off", detail });
+      }
       actions.push(
         risk.active
           ? `Risque de dépassement (${risk.reasons.join(", ")}, ${detail}) : chambres à −1 °C`
@@ -486,6 +491,7 @@ export async function GET(request: NextRequest) {
             `Délestage mesuré : ${pick.zone} en éco (${measure.floorMinutes} relevé(s) à 47 A ou plus, pointe ${measure.peakA} A)`,
           );
           await saveShedState(shed);
+          await appendPowerEvent({ at: now.toISOString(), kind: "floor-on", detail: pick.zone });
           const memo = await readHeatingLoad();
           if (memo) await saveHeatingLoad({ ...memo, shedZones: [pick.zone], at: now.toISOString() });
           if (!wasMeasured && (await claimDailyShedNotice(today))) {
@@ -500,6 +506,7 @@ export async function GET(request: NextRequest) {
         // Fin du délestage mesuré : l'état est vidé, sinon `heating-reset` tiendrait encore l'étage
         // en éco jusqu'à 30 min. (Délestage estimé actif : son plan vient d'être écrit plus haut.)
         await saveShedState({ ...prevShed!, zones: [], at: now.toISOString() });
+        await appendPowerEvent({ at: now.toISOString(), kind: "floor-off" });
         actions.push("Fin du délestage mesuré : étages rendus");
       }
     }

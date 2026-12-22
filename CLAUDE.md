@@ -1339,7 +1339,15 @@ Après la coupure du 8→9/12 (12 kVA dépassés). Fiche d'installation et de re
   boost jusqu'à 55 °C, 14-18 h, 10-14 h le jour d'une arrivée, radiateurs estimés sous 6 kW,
   `barbusse:water-heater:planned-boost`) ; alerte eau < 40 °C à 18 h ; relance automatique d'un
   thermo arrêté (`lib/water-heater-kick.ts`), jamais le soir.
-- **Reste à faire** : journal et carte (1.5), 300 L coupé maison vide
+- **Journal et carte (lot 1.5)** : par jour de Paris, gardé 90 jours, `barbusse:power:day:<jour>`
+  (maximum de la maison et son heure, minutes délestées, mesures reçues ; écrit par la seule route
+  de réception) et `barbusse:power:events:<jour>` (`RPUSH` : 300 L coupé/rendu par la route,
+  chambres à −1 °C et étage en éco par `heating-automation`) — `lib/power-journal.ts`,
+  `lib/power-journal-state.ts`, jamais bloquant. Carte `components/dashboard/PowerCard.tsx` en tête
+  de la page Chauffage (admin **et viewer**, `GET /api/dashboard/heating/power`, relue toutes les
+  30 s, en pause onglet caché) : intensité en direct (thermo = B − C), jauge et seuils, état du
+  délestage, maximum du jour, événements, 7 derniers jours ; Shelly muet ⇒ « mode de repli ».
+- **Reste à faire** : 300 L coupé maison vide
   (1.6, script v3) ; docs/cozytouch.md et docs/heatzy.md.
 
 ## Eau chaude Cozytouch (ne monte jamais au socle)

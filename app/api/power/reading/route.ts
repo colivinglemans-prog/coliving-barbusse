@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { constantTimeEqual } from "@sejour/socle/lib/cron-auth";
 import { parseReading } from "@/lib/power-reading";
-import { savePowerReading } from "@/lib/power-reading-state";
+import { readLatestReading, savePowerReading } from "@/lib/power-reading-state";
+import { journalReading } from "@/lib/power-journal-state";
 import { hasRedis } from "@/lib/redis";
 
 /**
@@ -41,11 +42,14 @@ export async function POST(request: NextRequest) {
   if (!reading) return NextResponse.json({ error: "invalid-reading" }, { status: 400 });
 
   if (!hasRedis()) return NextResponse.json({ error: "no-store" }, { status: 503 });
+  const prev = await readLatestReading();
   try {
     await savePowerReading(reading);
   } catch (e) {
     console.error("[power-reading] écriture:", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "store-failed" }, { status: 503 });
   }
+  // Journal du jour (lot 1.5) : ne lève jamais, la mesure est déjà enregistrée.
+  await journalReading(reading, prev);
   return NextResponse.json({ ok: true });
 }
