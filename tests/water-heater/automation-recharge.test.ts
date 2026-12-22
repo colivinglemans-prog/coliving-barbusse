@@ -94,6 +94,7 @@ vi.mock("@/lib/alert-memory", () => ({
   reportAlerts: async () => {},
   reportCronRun: async () => {},
 }));
+vi.mock("@/lib/vacant-cut-run", () => ({ runVacantCut: async () => null }));
 vi.mock("@/lib/heartbeat", () => ({ beat: async () => {} }));
 
 import { GET } from "@/app/api/cron/water-heater-automation/route";

@@ -7,7 +7,9 @@
  * - `b` : la rangée des deux ballons (avant son différentiel 63 A) ; `b − c` = le thermo ;
  * - `c` : le ballon de 300 L (en sortie du contacteur) ;
  * - `peakA` : la pointe de la voie A depuis l'envoi précédent (relevée chaque seconde) ;
- * - `shed` : le relais de l'add-on est fermé, donc le 300 L est délesté.
+ * - `shed` : le relais de l'add-on est fermé **pour surcharge**, donc le 300 L est délesté ;
+ * - `vacant` (script v3, lot 1.6) : le relais est fermé parce que la maison est vide. Distinct de
+ *   `shed` : une coupure maison vide n'est pas un dépassement.
  *
  * Le Shelly coupe le 300 L **seul**, en 2 s, au-delà de 45 A. Le site n'est qu'une seconde ligne,
  * plus lente : il baisse les chambres d'1 °C dès 43 A (`MEASURED_RULES`).
@@ -21,6 +23,8 @@ export interface PowerReading {
   c: number;
   peakA: number;
   shed: boolean;
+  /** 300 L coupé maison vide (script v3) ; absent avant le v3. */
+  vacant?: boolean;
 }
 
 /** Bornes acceptées pour un courant : les pinces du Pro 3EM mesurent jusqu'à 120 A. */
@@ -62,9 +66,10 @@ export function parseReading(body: unknown, now: Date): PowerReading | null {
   const b = current(o.b);
   const c = current(o.c);
   if (a === null || b === null || c === null || typeof o.shed !== "boolean") return null;
+  if (o.vacant !== undefined && typeof o.vacant !== "boolean") return null;
   const peak = o.peakA === undefined ? a : current(o.peakA);
   if (peak === null) return null;
-  return { at: now.toISOString(), a, b, c, peakA: Math.max(a, peak), shed: o.shed };
+  return { at: now.toISOString(), a, b, c, peakA: Math.max(a, peak), shed: o.shed, ...(o.vacant === true && { vacant: true }) };
 }
 
 /** Une entrée relue dans Redis, contrôlée : une valeur abîmée est ignorée, jamais crue. */

@@ -3,6 +3,8 @@ import { constantTimeEqual } from "@sejour/socle/lib/cron-auth";
 import { parseReading } from "@/lib/power-reading";
 import { readLatestReading, savePowerReading } from "@/lib/power-reading-state";
 import { journalReading } from "@/lib/power-journal-state";
+import { vacantCutForShelly, vacantCutMode } from "@/lib/vacant-cut";
+import { readVacantDecision } from "@/lib/vacant-cut-state";
 import { hasRedis } from "@/lib/redis";
 
 /**
@@ -51,5 +53,8 @@ export async function POST(request: NextRequest) {
   }
   // Journal du jour (lot 1.5) : ne lève jamais, la mesure est déjà enregistrée.
   await journalReading(reading, prev);
-  return NextResponse.json({ ok: true });
+  // Coupure maison vide (lot 1.6) : rendue au Shelly dans la réponse, `true` seulement en `live`
+  // et sur une décision récente. Le script v3 ne la garde que 2 h sans confirmation.
+  const vacantCut = vacantCutForShelly(await readVacantDecision(), vacantCutMode(process.env.VACANT_CUT_MODE), new Date());
+  return NextResponse.json({ ok: true, vacantCut });
 }

@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ guard: { deny: async () => h.deny } }));
 vi.mock("@/lib/power-reading-state", () => ({ readPowerReadings: async () => h.readings }));
 vi.mock("@/lib/power-risk-state", () => ({ readPowerRisk: async () => null, riskActive: () => false }));
+vi.mock("@/lib/vacant-cut-state", () => ({ readVacantDecision: async () => null }));
 vi.mock("@/lib/heating-state", () => ({ readShedState: async () => h.shed }));
 vi.mock("@/lib/power-journal-state", () => ({
   readPowerDays: async (dates: string[]) => {

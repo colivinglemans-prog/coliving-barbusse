@@ -20,6 +20,7 @@ import { getBookingsAround, waterHeaterGuests, guestsAround } from "@/lib/bookin
 import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
 import { beat } from "@/lib/heartbeat";
+import { runVacantCut } from "@/lib/vacant-cut-run";
 import { applyWaterHeaterCommands } from "@/lib/water-heater-commands";
 import { confirmedIds, reportAlerts, reportCronRun } from "@/lib/alert-memory";
 import { todayParis, nowParis, tomorrowParis } from "@sejour/socle/lib/time";
@@ -88,6 +89,18 @@ export async function GET(request: NextRequest) {
     const today = todayParis();
     const hour = paris.getHours();
 
+    // 300 L coupé maison vide (lot 1.6, `lib/vacant-cut.ts`) : la décision pour le Shelly, avant
+    // tout le reste (un thermo injoignable ne doit pas la bloquer). Ne lève jamais.
+    const vacant = await runVacantCut(today, now);
+    const vacantCut = vacant && {
+      mode: vacant.mode,
+      cut: vacant.cut,
+      from: vacant.from,
+      until: vacant.until,
+      nextArrival: vacant.nextArrival,
+      gapNights: vacant.gapNights,
+    };
+
     const [bookings, status, log, connectivity] = await Promise.all([
       // Arrivées du lendemain comprises : préchauffe 24 h avant l'arrivée (`waterHeaterGuests`).
       withStayHours(getBookingsAround(today, tomorrowParis())),
@@ -131,7 +144,7 @@ export async function GET(request: NextRequest) {
     if (unreachable) {
       await beat("water-heater-automation", "ok");
       await reportCronRun("water-heater-automation", "Automation de l'eau chaude", sendWaterHeaterAlert, null).catch(() => {});
-      return NextResponse.json({ success: true, unreachable: true, connectivity, timestamp: now.toISOString() });
+      return NextResponse.json({ success: true, unreachable: true, connectivity, vacantCut, timestamp: now.toISOString() });
     }
     const guests = waterHeaterGuests(bookings, today, tomorrowParis(), hour);
     const { profile, peak, ...settings } = getExpectedSettings(guests, hour, paris.getMinutes());
@@ -345,6 +358,7 @@ export async function GET(request: NextRequest) {
       connectivity,
       peak,
       settings,
+      vacantCut,
       heatPumpStalled: stalled,
       heaterDead: dead,
       manualBoost,

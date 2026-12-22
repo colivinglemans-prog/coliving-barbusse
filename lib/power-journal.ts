@@ -18,7 +18,17 @@ export interface PowerDay {
   readings: number;
 }
 
-export type PowerEventKind = "shed-on" | "shed-off" | "risk-on" | "risk-off" | "floor-on" | "floor-off";
+export type PowerEventKind =
+  | "shed-on"
+  | "shed-off"
+  | "risk-on"
+  | "risk-off"
+  | "floor-on"
+  | "floor-off"
+  | "vacant-on"
+  | "vacant-off"
+  | "reheat-heating"
+  | "reheat-hot";
 
 export interface PowerEvent {
   at: string;
@@ -71,4 +81,14 @@ export const EVENT_LABELS: Record<PowerEventKind, string> = {
   "risk-off": "Chambres rendues",
   "floor-on": "Étage en éco",
   "floor-off": "Étages rendus",
+  "vacant-on": "300 L coupé, maison vide",
+  "vacant-off": "300 L rallumé avant l'arrivée",
+  "reheat-heating": "300 L en chauffe",
+  "reheat-hot": "300 L chaud",
 };
+
+/** L'événement de la coupure maison vide entre deux mesures (script v3). */
+export function vacantEvent(prev: PowerReading | null, reading: PowerReading): PowerEvent | null {
+  if (!prev || Boolean(prev.vacant) === Boolean(reading.vacant)) return null;
+  return { at: reading.at, kind: reading.vacant ? "vacant-on" : "vacant-off" };
+}

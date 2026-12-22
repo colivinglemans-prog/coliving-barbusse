@@ -7,6 +7,8 @@ import { readPowerDays, readPowerEvents } from "@/lib/power-journal-state";
 import { readPowerRisk, riskActive } from "@/lib/power-risk-state";
 import { readShedState } from "@/lib/heating-state";
 import { measuredShedActive } from "@/lib/load-shedding";
+import { vacantCutForShelly, vacantCutMode } from "@/lib/vacant-cut";
+import { readVacantDecision } from "@/lib/vacant-cut-state";
 
 /**
  * Carte « Délestage » de la page Chauffage (lot 1.5) : intensité en direct, état du délestage,
@@ -35,13 +37,15 @@ export async function GET(request: NextRequest) {
 
   const now = new Date();
   const today = parisDate(now);
-  const [readings, risk, shedState, days, events] = await Promise.all([
+  const [readings, risk, shedState, days, events, vacantDecision] = await Promise.all([
     readPowerReadings(),
     readPowerRisk(),
     readShedState(),
     readPowerDays(lastDays(today, 7)),
     readPowerEvents(today),
+    readVacantDecision(),
   ]);
+  const vacantMode = vacantCutMode(process.env.VACANT_CUT_MODE);
   const summary = summarizeReadings(readings, now);
   const last = [...readings].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))[0] ?? null;
 
@@ -52,6 +56,7 @@ export async function GET(request: NextRequest) {
         thermoA: Math.max(0, Math.round((last.b - last.c) * 100) / 100),
         c: last.c,
         shed: last.shed,
+        vacant: last.vacant === true,
         at: last.at,
         fresh: summary !== null,
       },
@@ -59,6 +64,15 @@ export async function GET(request: NextRequest) {
       risk: riskActive(risk, now) && risk ? { source: risk.source, reasons: risk.reasons, since: risk.since } : null,
       floorShed: measuredShedActive(shedState, now) ? shedState!.zones : [],
       thresholds: THRESHOLDS,
+      // Coupure maison vide (lot 1.6) : ce que le site demande, et le mode. Le Shelly dit, lui,
+      // s'il l'applique (`live.vacant`, script v3).
+      vacant: {
+        mode: vacantMode,
+        planned: vacantMode !== "off" && vacantDecision?.cut === true,
+        sent: vacantCutForShelly(vacantDecision, vacantMode, now),
+        until: vacantDecision?.until ?? null,
+        nextArrival: vacantDecision?.nextArrival ?? null,
+      },
       today: days.find((d) => d.date === today) ?? null,
       events,
       days,

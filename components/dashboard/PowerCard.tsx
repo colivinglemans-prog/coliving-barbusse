@@ -11,11 +11,12 @@ import { EVENT_LABELS, formatA, type PowerDay, type PowerEvent } from "@/lib/pow
  * Couleurs : la rampe Tailwind brute porte l'information (seuils), comme l'occupation.
  */
 interface PowerData {
-  live: { a: number; thermoA: number; c: number; shed: boolean; at: string; fresh: boolean } | null;
+  live: { a: number; thermoA: number; c: number; shed: boolean; vacant: boolean; at: string; fresh: boolean } | null;
   peak15A: number | null;
   risk: { source: "fallback" | "measured"; reasons: string[]; since: string } | null;
   floorShed: string[];
   thresholds: { shellyCutA: number; siteA: number; floorA: number; backA: number };
+  vacant: { mode: "off" | "observe" | "live"; planned: boolean; sent: boolean; until: string | null; nextArrival: string | null };
   today: PowerDay | null;
   events: PowerEvent[];
   days: PowerDay[];
@@ -32,6 +33,10 @@ const GAUGE_MAX_A = 60;
 
 const hhmm = (iso: string) =>
   new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+
+/** « mer. 24 déc. 17 h 00 », heure de Paris. */
+const dayTime = (iso: string) =>
+  `${new Date(iso).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Paris" })} à ${hhmm(iso)}`;
 
 function levelClass(a: number, t: PowerData["thresholds"]): { bar: string; text: string } {
   if (a >= t.shellyCutA) return { bar: "bg-red-500", text: "text-red-700" };
@@ -142,10 +147,23 @@ export default function PowerCard() {
 
       <div className="mt-3 flex flex-wrap gap-2 text-sm">
         <span
-          className={`rounded-full px-3 py-1 ${live?.shed ? "bg-red-100 font-medium text-red-800" : "bg-gray-100 text-gray-700"}`}
+          className={`rounded-full px-3 py-1 ${
+            live?.shed ? "bg-red-100 font-medium text-red-800" : live?.vacant ? "bg-sky-100 font-medium text-sky-800" : "bg-gray-100 text-gray-700"
+          }`}
         >
-          {live?.shed ? "300 L délesté par le Shelly" : "300 L alimenté"}
+          {live?.shed
+            ? "300 L délesté par le Shelly"
+            : live?.vacant
+              ? `300 L coupé, maison vide${data.vacant.until ? ` — rallumé le ${dayTime(data.vacant.until)}` : ""}`
+              : "300 L alimenté"}
         </span>
+        {!live?.vacant && data.vacant.planned && (
+          <span className="rounded-full bg-sky-50 px-3 py-1 text-sky-800">
+            {data.vacant.sent
+              ? "Maison vide : coupure du 300 L demandée au Shelly"
+              : `Maison vide : le 300 L serait coupé${data.vacant.until ? ` jusqu'au ${dayTime(data.vacant.until)}` : ""} (observation)`}
+          </span>
+        )}
         <span
           className={`rounded-full px-3 py-1 ${data.risk ? "bg-orange-100 font-medium text-orange-800" : "bg-gray-100 text-gray-700"}`}
         >

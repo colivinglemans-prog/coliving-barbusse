@@ -1,5 +1,7 @@
 import { getRedis, redisKey } from "./redis";
-import { nextPowerDay, parisDate, shedEvent, type PowerDay, type PowerEvent } from "./power-journal";
+import { nextPowerDay, parisDate, shedEvent, vacantEvent, type PowerDay, type PowerEvent } from "./power-journal";
+import { nextReheat } from "./vacant-cut";
+import { readReheat, saveReheat } from "./vacant-cut-state";
 import type { PowerReading } from "./power-reading";
 
 /**
@@ -52,6 +54,22 @@ export async function journalReading(reading: PowerReading, prev: PowerReading |
   }
   const event = shedEvent(prev, reading);
   if (event) await appendPowerEvent(event);
+
+  // Coupure maison vide (lot 1.6) : coupé / rallumé, puis la chauffe vue par la pince C.
+  const vacant = vacantEvent(prev, reading);
+  if (vacant) await appendPowerEvent(vacant);
+  if (vacant?.kind === "vacant-off") {
+    await saveReheat({ since: reading.at });
+  } else if (!reading.vacant) {
+    const reheat = await readReheat();
+    if (reheat && !reheat.hotAt) {
+      const step = nextReheat(reheat, reading.c, reading.at);
+      if (step.event) {
+        await saveReheat(step.state);
+        await appendPowerEvent({ at: reading.at, kind: step.event === "heating" ? "reheat-heating" : "reheat-hot" });
+      }
+    }
+  }
 }
 
 /** Les jours demandés, dans l'ordre ; un jour absent ou illisible est omis. */

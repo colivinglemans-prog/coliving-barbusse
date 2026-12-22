@@ -5,9 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const h = vi.hoisted(() => ({ saved: [] as unknown[], fail: false, redis: true, journaled: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ saved: [] as unknown[], fail: false, redis: true, journaled: [] as unknown[][], vacant: null as unknown }));
 
 vi.mock("@/lib/redis", () => ({ hasRedis: () => h.redis }));
+vi.mock("@/lib/vacant-cut-state", () => ({ readVacantDecision: async () => h.vacant }));
 vi.mock("@/lib/power-journal-state", () => ({
   journalReading: async (...args: unknown[]) => {
     h.journaled.push(args);
@@ -41,6 +42,7 @@ beforeEach(() => {
   h.fail = false;
   h.redis = true;
   h.journaled = [];
+  h.vacant = null;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -48,13 +50,22 @@ describe("POST /api/power/reading", () => {
   it("mesure valide : enregistrée, réponse sans le corps", async () => {
     const res = await call(BODY);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, vacantCut: false });
     expect(h.saved).toHaveLength(1);
     expect(h.saved[0]).toMatchObject(BODY);
     // Journal du jour (lot 1.5) : la mesure et la précédente, pour l'événement du 300 L.
     expect(h.journaled).toHaveLength(1);
     expect(h.journaled[0][0]).toMatchObject(BODY);
     expect(h.journaled[0][1]).toMatchObject({ a: 30, shed: false });
+  });
+
+  it("maison vide (lot 1.6) : coupure rendue au Shelly seulement en live, sur une décision récente", async () => {
+    h.vacant = { cut: true, from: null, until: null, nextArrival: null, gapNights: null, at: new Date().toISOString() };
+    expect((await (await call(BODY)).json()).vacantCut).toBe(false); // observe par défaut
+    vi.stubEnv("VACANT_CUT_MODE", "live");
+    expect((await (await call(BODY)).json()).vacantCut).toBe(true);
+    h.vacant = { cut: true, at: new Date(Date.now() - 46 * 60_000).toISOString() };
+    expect((await (await call(BODY)).json()).vacantCut).toBe(false);
   });
 
   it("secret retiré des blancs de bord, comme le webhook Beds24", async () => {

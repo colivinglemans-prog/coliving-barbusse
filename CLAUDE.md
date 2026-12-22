@@ -1347,8 +1347,18 @@ Après la coupure du 8→9/12 (12 kVA dépassés). Fiche d'installation et de re
   de la page Chauffage (admin **et viewer**, `GET /api/dashboard/heating/power`, relue toutes les
   30 s, en pause onglet caché) : intensité en direct (thermo = B − C), jauge et seuils, état du
   délestage, maximum du jour, événements, 7 derniers jours ; Shelly muet ⇒ « mode de repli ».
-- **Reste à faire** : 300 L coupé maison vide
-  (1.6, script v3) ; docs/cozytouch.md et docs/heatzy.md.
+- **300 L coupé maison vide (lot 1.6)** : `water-heater-automation` décide toutes les 15 min
+  (`lib/vacant-cut.ts`, `runVacantCut`, clé `barbusse:power:vacant`, 1 h) : trou d'**au moins
+  3 nuits** entre deux séjours non annulés (options et demandes comptent), coupure le jour du départ
+  à **14 h** (départ convenu + 1 h si plus tard), **rallumage 24 h avant l'arrivée** (heure convenue
+  sinon 17 h), jamais pendant un séjour ni un jour de rotation. La route de réception rend
+  `{ ok, vacantCut }` au Shelly, `true` **seulement si `VACANT_CUT_MODE=live`** (défaut `observe` :
+  calculé et affiché sur la carte, jamais envoyé) et décision de moins de 45 min. Le script v3
+  ne garde la coupure que 2 h sans confirmation, et renvoie `vacant` dans sa mesure : journal
+  « 300 L coupé, maison vide » / « rallumé », puis suivi de la chauffe sur la voie C
+  (`barbusse:power:reheat`) et ntfy « 300 L rallumé mais froid » (priorité 4, une fois) si rien ne
+  chauffe dans les 3 h. La surcharge (45 A) reste prioritaire et indépendante.
+- **Reste à faire** : script v3 du Shelly (installé à la main) ; docs/cozytouch.md et docs/heatzy.md.
 
 ## Eau chaude Cozytouch (ne monte jamais au socle)
 
@@ -1597,6 +1607,7 @@ CLEANING_WATCH_ENABLED   # Optionnel : "false" pour couper le suivi ménage sans
 CLEANING_RATES           # "Prénom:21" (€/h) — coût estimé sur la page /dashboard/suivi ; absent = pas de coût
 CAMERA_LIVE_BASE         # Optionnel : URL du pont vidéo local (go2rtc/Freebox) pour le direct dans /dashboard/video
 BEDS24_WEBHOOK_SECRET    # En-tête x-webhook-secret du webhook Beds24 (?key= en secours)
+VACANT_CUT_MODE          # off | observe (défaut) | live — 300 L coupé maison vide, demandé au Shelly seulement en live
 SHELLY_PUSH_SECRET       # En-tête x-power-secret du Shelly du tableau (/api/power/reading), Production seulement, aussi dans son script
 DEEPL_API_KEY            # Local seulement (scripts/translate-reviews.mjs), pas sur Vercel
 BLOB_READ_WRITE_TOKEN    # Store Vercel Blob PRIVÉ de la sauvegarde Beds24 (posé par Vercel à la liaison du store)
