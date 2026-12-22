@@ -214,7 +214,11 @@ const site = {
       { path: "/api/dashboard/bookings/1/stay-hours", method: "POST", anonymous: [401], viewer: [403] },
     ],
     cronRoutes: CRON_ROUTES,
-    webhooks: [{ path: "/api/webhooks/beds24", secretHeader: "x-webhook-secret" }],
+    webhooks: [
+      { path: "/api/webhooks/beds24", secretHeader: "x-webhook-secret" },
+      // Mesure du Shelly du tableau (délestage, lot 1.B) : 401 sans secret, previews comprises.
+      { path: "/api/power/reading", secretHeader: "x-power-secret" },
+    ],
     /**
      * Champs que le viewer ne doit jamais recevoir (liste de `scripts/protocole/fuite.mjs`).
      *

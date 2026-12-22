@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { PowerRisk } from "@/lib/power-risk";
+import type { PowerReading } from "@/lib/power-reading";
 
 // 23 h 17 à Paris (UTC+1 en hiver) : dans la fenêtre du soir.
 const EVENING = new Date("2030-01-15T22:17:00Z");
@@ -21,6 +22,7 @@ const h = vi.hoisted(() => ({
   risk: null as PowerRisk | null,
   lowered: new Set<string>() as Set<string> | null,
   refuseTemps: false,
+  readings: [] as PowerReading[],
   setDeviceTemperatures: vi.fn(async (_did: string, _cft: number, _eco: number) => {}),
 }));
 
@@ -74,6 +76,7 @@ vi.mock("@/lib/power-risk-state", async () => {
     },
   };
 });
+vi.mock("@/lib/power-reading-state", () => ({ readPowerReadings: async () => [...h.readings] }));
 vi.mock("@/lib/stay-hours", () => ({ withStayHours: async <T,>(p: Promise<T>) => p }));
 vi.mock("@/lib/heating-locks", () => ({ locksToRelease: () => [] }));
 vi.mock("@/lib/departure-lock", () => ({
@@ -125,6 +128,7 @@ beforeEach(() => {
   h.risk = null;
   h.lowered = new Set();
   h.refuseTemps = false;
+  h.readings = [];
   h.setDeviceTemperatures.mockClear();
 });
 
@@ -268,5 +272,60 @@ describe("heating-automation — forçage confort compté dans l'estimation (lot
     const avec = (await runAutomation()).estimatedLoadW;
     expect(sans).toBe(0);
     expect(avec).toBeGreaterThan(0);
+  });
+});
+
+describe("heating-automation — risque mesuré par le Shelly (lot 1.B)", () => {
+  const reading = (minAgo: number, peakA: number, shed = false): PowerReading => ({
+    at: new Date(Date.now() - minAgo * 60_000).toISOString(),
+    a: peakA,
+    b: 0,
+    c: 0,
+    peakA,
+    shed,
+  });
+
+  it("mesure fraîche à 44 A, à midi et avec 2 voyageurs : chambres à −1 °C", async () => {
+    vi.setSystemTime(NOON);
+    h.guests = 2;
+    h.readings = [reading(0, 30), reading(6, 44)];
+    const body = await runAutomation();
+    expect(body.powerRisk).toMatchObject({ active: true, source: "measured", reasons: ["measured"] });
+    expect(body.powerRisk.measure).toMatchObject({ lastA: 30, peakA: 44, shed: false });
+    expect(tempsSentTo("c1")).toEqual([[180, 150]]);
+  });
+
+  it("mesure fraîche sous 43 A, 16 voyageurs le soir : la mesure l'emporte sur le repli", async () => {
+    h.guests = 16;
+    h.readings = [reading(1, 35)];
+    const body = await runAutomation();
+    expect(body.powerRisk).toMatchObject({ active: false, source: "measured" });
+    expect(h.setDeviceTemperatures).not.toHaveBeenCalled();
+  });
+
+  it("hystérésis : reste à 41 A, rend les chambres sous 40 A", async () => {
+    h.readings = [reading(0, 44)];
+    await runAutomation();
+    vi.setSystemTime(new Date(EVENING.getTime() + 15 * 60_000));
+    h.readings = [reading(0, 41)];
+    expect((await runAutomation()).powerRisk.active).toBe(true);
+    vi.setSystemTime(new Date(EVENING.getTime() + 30 * 60_000));
+    h.readings = [reading(0, 39)];
+    h.setDeviceTemperatures.mockClear();
+    expect((await runAutomation()).powerRisk.active).toBe(false);
+    expect(tempsSentTo("c1")).toEqual([[190, 150]]);
+  });
+
+  it("300 L délesté par le Shelly : risque", async () => {
+    h.readings = [reading(0, 25), reading(3, 46, true)];
+    expect((await runAutomation()).powerRisk).toMatchObject({ active: true, reasons: ["shed", "measured"] });
+  });
+
+  it("Shelly muet depuis plus de 3 min : retour au mode de repli", async () => {
+    h.guests = 16;
+    h.readings = [reading(5, 20)];
+    const body = await runAutomation();
+    expect(body.powerRisk).toMatchObject({ active: true, source: "fallback", reasons: ["guests"] });
+    expect(body.powerRisk.measure).toBeUndefined();
   });
 });

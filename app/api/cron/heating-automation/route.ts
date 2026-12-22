@@ -29,6 +29,8 @@ import {
   zoneForRisk,
 } from "@/lib/power-risk";
 import { readLoweredDevices, readPowerRisk, saveLoweredDevices, savePowerRisk } from "@/lib/power-risk-state";
+import { measuredRiskReasons, summarizeReadings } from "@/lib/power-reading";
+import { readPowerReadings } from "@/lib/power-reading-state";
 import { locksToRelease } from "@/lib/heating-locks";
 import { withStayHours } from "@/lib/stay-hours";
 import { runDepartureLockCheck, runDepartureLockCheckSummer } from "@/lib/departure-lock";
@@ -282,22 +284,36 @@ export async function GET(request: NextRequest) {
       ).catch((e) => console.error("[heating-automation] notification de fin de consigne temporaire:", e));
     }
 
-    // ─── Risque de dépassement des 12 kVA, mode de repli sans mesure (`lib/power-risk.ts`) ───
-    // Le soir (21 h 23 - 1 h 23), 10 voyageurs ou plus, ou 5 radiateurs forcés en confort : les
-    // chambres passent à leur consigne confort moins 1 °C, rendue à la sortie.
+    // ─── Risque de dépassement des 12 kVA (`lib/power-risk.ts`) ───
+    // Mesure du Shelly de moins de 3 min (`lib/power-reading.ts`) : risque dès 43 A sur le dernier
+    // quart d'heure ou 300 L délesté, fin sous 40 A. Sans mesure, mode de repli : le soir
+    // (21 h 23 - 1 h 23), 10 voyageurs ou plus, ou 5 radiateurs forcés en confort. Pendant le
+    // risque, les chambres passent à leur consigne confort moins 1 °C, rendue à la sortie.
     const guests = countGuests(allBookings, today, currentHour);
     const comfortOverrides = countComfortOverrides(overrides);
-    const { risk, changed: riskChanged } = nextPowerRisk(
-      await readPowerRisk(),
-      fallbackRiskReasons({ guests, comfortOverrides, minuteOfDay: currentHour * 60 + minute }),
-      now,
-    );
+    const prevRisk = await readPowerRisk();
+    const measure = summarizeReadings(await readPowerReadings(), now);
+    const { risk, changed: riskChanged } = measure
+      ? nextPowerRisk(
+          prevRisk,
+          measuredRiskReasons(measure, prevRisk?.active === true && prevRisk.source === "measured"),
+          now,
+          "measured",
+        )
+      : nextPowerRisk(
+          prevRisk,
+          fallbackRiskReasons({ guests, comfortOverrides, minuteOfDay: currentHour * 60 + minute }),
+          now,
+        );
     await savePowerRisk(risk);
     if (riskChanged) {
+      const detail = measure
+        ? `pointe ${measure.peakA} A${measure.shed ? ", 300 L délesté par le Shelly" : ""}`
+        : `sans mesure, ${guests} voyageur(s), ${comfortOverrides} forçage(s) confort`;
       actions.push(
         risk.active
-          ? `Risque de dépassement (${risk.reasons.join(", ")}, ${guests} voyageur(s), ${comfortOverrides} forçage(s) confort) : chambres à −1 °C`
-          : "Fin du risque de dépassement : consignes des chambres rendues",
+          ? `Risque de dépassement (${risk.reasons.join(", ")}, ${detail}) : chambres à −1 °C`
+          : `Fin du risque de dépassement (${detail}) : consignes des chambres rendues`,
       );
     }
     const lowered = await readLoweredDevices();
@@ -652,7 +668,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       situation,
-      powerRisk: { active: risk.active, reasons: risk.reasons, since: risk.since, guests, comfortOverrides },
+      powerRisk: {
+        active: risk.active,
+        source: risk.source,
+        reasons: risk.reasons,
+        since: risk.since,
+        guests,
+        comfortOverrides,
+        ...(measure && {
+          measure: { lastA: measure.last.a, peakA: measure.peakA, shed: measure.shed, at: measure.last.at, count: measure.count },
+        }),
+      },
       departureLock: { status: doorCheck.status, detail: doorCheck.detail },
       departure: departure && { mode: departure.mode, detail: departure.detail },
       estimatedLoadW: estimatedW,

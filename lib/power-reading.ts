@@ -1,0 +1,114 @@
+/**
+ * Mesure du Shelly Pro 3EM du tableau (lot 1.B du délestage à 12 kVA). Fonctions pures, testées
+ * sans Redis (`tests/heating/power-reading.test.ts`).
+ *
+ * Le Shelly envoie chaque minute (`POST /api/power/reading`, script v2) :
+ * - `a` : courant de la voie A, la maison entière, en A ;
+ * - `b` : la rangée des deux ballons (avant son différentiel 63 A) ; `b − c` = le thermo ;
+ * - `c` : le ballon de 300 L (en sortie du contacteur) ;
+ * - `peakA` : la pointe de la voie A depuis l'envoi précédent (relevée chaque seconde) ;
+ * - `shed` : le relais de l'add-on est fermé, donc le 300 L est délesté.
+ *
+ * Le Shelly coupe le 300 L **seul**, en 2 s, au-delà de 45 A. Le site n'est qu'une seconde ligne,
+ * plus lente : il baisse les chambres d'1 °C dès 43 A (`MEASURED_RULES`).
+ */
+
+export interface PowerReading {
+  /** Heure de réception, ISO 8601 (horloge du serveur : celle du Shelly peut être fausse). */
+  at: string;
+  a: number;
+  b: number;
+  c: number;
+  peakA: number;
+  shed: boolean;
+}
+
+/** Bornes acceptées pour un courant : les pinces du Pro 3EM mesurent jusqu'à 120 A. */
+const MAX_A = 200;
+
+/** Une mesure plus vieille n'existe plus : le site revient au mode de repli (`lib/power-risk.ts`). */
+export const READING_FRESH_MS = 3 * 60 * 1000;
+
+/**
+ * Seuils validés le 13/12 : le site agit à 43 A et revient à la normale sous 40 A. Le Shelly
+ * délestant lui-même à 45 A, `shed` vaut un dépassement. La fenêtre couvre l'écart entre deux
+ * passages de `heating-automation` (15 min).
+ */
+export const MEASURED_RULES = { enterA: 43, stayA: 40, windowMin: 15 } as const;
+
+/** Nombre de mesures gardées (une par minute) : une heure. */
+export const READINGS_KEPT = 60;
+
+function current(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_A ? Math.round(v * 100) / 100 : null;
+}
+
+/**
+ * Le corps envoyé par le Shelly, validé. `null` = refusé (400). `peakA` absent ou inférieur à `a`
+ * vaut `a` : la pointe ne peut pas être sous la valeur instantanée.
+ */
+export function parseReading(body: unknown, now: Date): PowerReading | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const o = body as Record<string, unknown>;
+  const a = current(o.a);
+  const b = current(o.b);
+  const c = current(o.c);
+  if (a === null || b === null || c === null || typeof o.shed !== "boolean") return null;
+  const peak = o.peakA === undefined ? a : current(o.peakA);
+  if (peak === null) return null;
+  return { at: now.toISOString(), a, b, c, peakA: Math.max(a, peak), shed: o.shed };
+}
+
+/** Une entrée relue dans Redis, contrôlée : une valeur abîmée est ignorée, jamais crue. */
+export function isPowerReading(v: unknown): v is PowerReading {
+  if (!v || typeof v !== "object") return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o.at === "string" &&
+    Number.isFinite(Date.parse(o.at)) &&
+    [o.a, o.b, o.c, o.peakA].every((x) => typeof x === "number" && Number.isFinite(x)) &&
+    typeof o.shed === "boolean"
+  );
+}
+
+export interface MeasuredSummary {
+  /** La dernière mesure reçue. */
+  last: PowerReading;
+  /** Pointe de la voie A sur la fenêtre (`MEASURED_RULES.windowMin`). */
+  peakA: number;
+  /** Le Shelly a délesté le 300 L pendant la fenêtre. */
+  shed: boolean;
+  /** Mesures dans la fenêtre. */
+  count: number;
+}
+
+/**
+ * Résumé des mesures récentes, ou `null` si la plus récente a plus de 3 min (Shelly muet, Wi-Fi
+ * coupé) : l'appelant revient alors au mode de repli. L'ordre des entrées est indifférent.
+ */
+export function summarizeReadings(readings: readonly PowerReading[], now: Date): MeasuredSummary | null {
+  const t = now.getTime();
+  const sorted = [...readings].filter((r) => Date.parse(r.at) <= t).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+  const last = sorted[0];
+  if (!last || t - Date.parse(last.at) > READING_FRESH_MS) return null;
+  const from = t - MEASURED_RULES.windowMin * 60 * 1000;
+  const window = sorted.filter((r) => Date.parse(r.at) >= from);
+  return {
+    last,
+    peakA: Math.max(...window.map((r) => r.peakA)),
+    shed: window.some((r) => r.shed),
+    count: window.length,
+  };
+}
+
+/**
+ * Motifs du risque mesuré : `shed` si le Shelly a délesté dans la fenêtre, `measured` si la
+ * pointe a atteint 43 A (40 A si le risque mesuré était déjà en cours : hystérésis). Vide = pas
+ * de risque.
+ */
+export function measuredRiskReasons(summary: MeasuredSummary, wasActive: boolean): Array<"measured" | "shed"> {
+  const reasons: Array<"measured" | "shed"> = [];
+  if (summary.shed) reasons.push("shed");
+  if (summary.peakA >= (wasActive ? MEASURED_RULES.stayA : MEASURED_RULES.enterA)) reasons.push("measured");
+  return reasons;
+}

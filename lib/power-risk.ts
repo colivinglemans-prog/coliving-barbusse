@@ -4,7 +4,11 @@
  * `serene-knitting-starlight`, lot 1.A (mode de repli, **sans mesure**) et lot 1.2 (chambres à
  * −1 °C). Fonctions pures, testées sans Redis (`tests/heating/power-risk.test.ts`).
  *
- * **Mode de repli** : tant qu'aucune mesure du Shelly n'arrive (il n'est pas encore posé, ou sa
+ * **Mode mesuré** (lot 1.B, `lib/power-reading.ts`) : dès qu'une mesure du Shelly a moins de
+ * 3 min, elle seule décide, à toute heure : risque dès 43 A sur le dernier quart d'heure ou si le
+ * Shelly a délesté le 300 L, fin quand le quart d'heure est resté sous 40 A.
+ *
+ * **Mode de repli** : tant qu'aucune mesure du Shelly n'arrive (Wi-Fi coupé, Shelly muet, ou sa
  * mesure a plus de 3 min), le risque se décide sur des règles simples, **le soir de 21 h 23 à
  * 1 h 23**, s'il y a des voyageurs **et** :
  * - au moins 10 voyageurs ;
@@ -30,14 +34,17 @@ export const ROOM_ZONES: ReadonlySet<string> = new Set(["chambre-rdc", "1er", "d
 /** Baisse de la consigne confort, en dixièmes de °C comme l'API Heatzy (10 = 1 °C). */
 export const RISK_LOWER_TENTHS = 10;
 
-export type PowerRiskReason = "guests" | "comfort-overrides";
+export type PowerRiskReason = "guests" | "comfort-overrides" | "measured" | "shed";
+
+/** `measured` = décidé sur la mesure du Shelly ; `fallback` = sans mesure. */
+export type PowerRiskSource = "fallback" | "measured";
 
 export interface PowerRisk {
   active: boolean;
   /** Motifs du risque (vide hors risque). */
   reasons: PowerRiskReason[];
-  /** Mode de décision : `fallback` = sans mesure (le seul codé tant que le Shelly n'est pas posé). */
-  source: "fallback";
+  /** Mode de décision. */
+  source: PowerRiskSource;
   /** Début de l'état courant (actif ou non), ISO 8601. */
   since: string;
   /** Dernier calcul, ISO 8601. */
@@ -72,11 +79,12 @@ export function nextPowerRisk(
   prev: PowerRisk | null,
   reasons: PowerRiskReason[],
   now: Date,
+  source: PowerRiskSource = "fallback",
 ): { risk: PowerRisk; changed: boolean } {
   const active = reasons.length > 0;
   const changed = prev === null || prev.active !== active;
   const since = changed ? now.toISOString() : prev!.since;
-  return { risk: { active, reasons, source: "fallback", since, at: now.toISOString() }, changed };
+  return { risk: { active, reasons, source, since, at: now.toISOString() }, changed };
 }
 
 /**
