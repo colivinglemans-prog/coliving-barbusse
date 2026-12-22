@@ -884,7 +884,7 @@ tout ce qui dépend de l'heure. Sans accord, **rien ne change** (tests de non-r�
 - ⚠️ **Délestage (2026-11-09, coupures à 9 kVA ; 15 radiateurs ACOVA Atoll LCD 1 000 W)** :
   - **Montées en chauffe échelonnées** par zone (`staggerMinutes`, `zoneHour`) : **dernier étage −15 min, RDC et chambre RDC à l'heure, 1er +15 min** (confort du soir 19 h 45 / 20 h / 20 h 15). Les descentes (7 h, départ 10 h, arrivée 17 h) restent à l'heure partout (décision de l'hôte). Toujours passer la **minute** de Paris à `expectedHeatingMode` / `resetTarget`.
   - **Charge estimée** (`lib/radiator-load.ts`) : à fond si écart ≥ 1 °C ou `Heating_state = 1`, un tiers en régulation, **hors ligne = 100 %**. Plafond et budgets dans `lib/electrical-budget.ts` (**12 kVA depuis le 06/12/2026**, plafond radiateurs 9 kW).
-  - **Délestage tournant** (`lib/load-shedding.ts`) : au-delà du plafond (9 kW à 12 kVA, 6 kW à 9 kVA), des étages passent en éco un quart d'heure, ordre **dernier → 1er → chambre RDC, jamais le RDC** ; `heating-reset` respecte les zones délestées (Redis `barbusse:heating:shed`). ⚠️ **En observation** (`LOAD_SHEDDING_MODE = "observe"`) : calculé et affiché, **non appliqué** — le 9/11 à 21 h 54 l'estimation donnait 13,3 kW alors que le compteur tenait ; actif, il aurait mis les 9 chambres en éco toute la nuit. Passer en `"active"` seulement après calibrage (Linky).
+  - **Délestage tournant** (`lib/load-shedding.ts`, et sur la mesure du Shelly à 47 A : voir « Délestage à 12 kVA ») : au-delà du plafond (9 kW à 12 kVA, 6 kW à 9 kVA), des étages passent en éco un quart d'heure, ordre **dernier → 1er → chambre RDC, jamais le RDC** ; `heating-reset` respecte les zones délestées (Redis `barbusse:heating:shed`). ⚠️ **En observation** (`LOAD_SHEDDING_MODE = "observe"`) : calculé et affiché, **non appliqué** — le 9/11 à 21 h 54 l'estimation donnait 13,3 kW alors que le compteur tenait ; actif, il aurait mis les 9 chambres en éco toute la nuit. Passer en `"active"` seulement après calibrage (Linky).
   - **Risque de dépassement des 12 kVA** (`lib/power-risk.ts`, `lib/power-reading.ts`, voir « Délestage à 12 kVA ») : chambres (jamais le RDC) à leur consigne confort −1 °C pendant le risque, rendues à la sortie ; décision dans `barbusse:power:risk`, lue par `heating-reset`.
   - **Consignes montées par les voyageurs ramenées toutes les 15 min** par `heating-automation` (boutons des Heatzy laissés libres, choix de l'hôte).
   - **Alerte de coupure** (`lib/power-cut.ts`) : 3 radiateurs ou plus hors ligne au même passage → coupure soupçonnée ; **toujours hors ligne au passage suivant** → ntfy priorité 5, puis « courant revenu » en priorité 1.
@@ -1327,12 +1327,19 @@ Après la coupure du 8→9/12 (12 kVA dépassés). Fiche d'installation et de re
   10 voyageurs ou plus, ou 5 radiateurs forcés en confort. Pendant le risque : chambres à −1 °C
   (`barbusse:power:lowered`, remise seulement une fois acceptée). Forçage confort de 5 radiateurs ou
   plus avec voyageurs : confirmation au dashboard.
+- **Un étage en éco (lot 1.2)** : la maison **reste** à 47 A malgré le 300 L coupé — deux relevés
+  instantanés à 47 A ou plus dans le quart d'heure (le pic de 2 s avant la coupure n'y suffit pas,
+  `FLOOR_SHED_RULES`) ⇒ **un** étage en éco pour le quart d'heure, à tour de rôle (dernier → 1er →
+  chambre RDC, jamais le RDC, `pickMeasuredShedZone`), jusqu'à un quart d'heure resté sous 40 A ;
+  avec voyageurs seulement. État `barbusse:heating:shed` (`source: "measured"`), respecté par
+  `heating-reset`, vidé à la fin. **Indépendant de `LOAD_SHEDDING_MODE`** (le délestage estimé
+  reste en observation). ntfy « Délestage d'un étage », priorité 3, une par jour au plus.
 - **Thermo** : plus jamais d'Absence ; 60 °C en séjour dès 24 h avant l'arrivée, 50 °C maison vide
   (l'eau chaude qui entre dans le 300 L le fait peu démarrer) ; recharge de l'après-midi (eau < 50 °C,
   boost jusqu'à 55 °C, 14-18 h, 10-14 h le jour d'une arrivée, radiateurs estimés sous 6 kW,
   `barbusse:water-heater:planned-boost`) ; alerte eau < 40 °C à 18 h ; relance automatique d'un
   thermo arrêté (`lib/water-heater-kick.ts`), jamais le soir.
-- **Reste à faire** : un étage en éco à 47 A (1.2), journal et carte (1.5), 300 L coupé maison vide
+- **Reste à faire** : journal et carte (1.5), 300 L coupé maison vide
   (1.6, script v3) ; docs/cozytouch.md et docs/heatzy.md.
 
 ## Eau chaude Cozytouch (ne monte jamais au socle)

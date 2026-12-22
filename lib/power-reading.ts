@@ -36,6 +36,14 @@ export const READING_FRESH_MS = 3 * 60 * 1000;
  */
 export const MEASURED_RULES = { enterA: 43, stayA: 40, windowMin: 15 } as const;
 
+/**
+ * Un étage en éco (lot 1.2) : la maison **reste** à 47 A malgré le 300 L coupé. Le Shelly coupant
+ * le 300 L en 2 s au-delà de 45 A, il faut `floorMinutes` relevés instantanés (`a`, un par
+ * minute) à 47 A ou plus dans la fenêtre : le pic de 2 s qui précède la coupure ne suffit pas.
+ * Fin comme le risque : le quart d'heure resté sous 40 A.
+ */
+export const FLOOR_SHED_RULES = { enterA: 47, floorMinutes: 2 } as const;
+
 /** Nombre de mesures gardées (une par minute) : une heure. */
 export const READINGS_KEPT = 60;
 
@@ -80,6 +88,8 @@ export interface MeasuredSummary {
   shed: boolean;
   /** Mesures dans la fenêtre. */
   count: number;
+  /** Relevés instantanés de la voie A à 47 A ou plus dans la fenêtre (`FLOOR_SHED_RULES`). */
+  floorMinutes: number;
 }
 
 /**
@@ -98,6 +108,7 @@ export function summarizeReadings(readings: readonly PowerReading[], now: Date):
     peakA: Math.max(...window.map((r) => r.peakA)),
     shed: window.some((r) => r.shed),
     count: window.length,
+    floorMinutes: window.filter((r) => r.a >= FLOOR_SHED_RULES.enterA).length,
   };
 }
 
@@ -111,4 +122,14 @@ export function measuredRiskReasons(summary: MeasuredSummary, wasActive: boolean
   if (summary.shed) reasons.push("shed");
   if (summary.peakA >= (wasActive ? MEASURED_RULES.stayA : MEASURED_RULES.enterA)) reasons.push("measured");
   return reasons;
+}
+
+/**
+ * Faut-il un étage en éco à ce passage ? Entrée : `floorMinutes` relevés à 47 A ou plus ; un
+ * étage déjà délesté sur la mesure le reste tant que la pointe du quart d'heure atteint 40 A
+ * (l'étage, lui, tourne à chaque passage).
+ */
+export function measuredFloorShed(summary: MeasuredSummary, wasActive: boolean): boolean {
+  if (wasActive) return summary.peakA >= MEASURED_RULES.stayA;
+  return summary.floorMinutes >= FLOOR_SHED_RULES.floorMinutes;
 }

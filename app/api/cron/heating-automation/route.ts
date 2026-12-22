@@ -29,7 +29,7 @@ import {
   zoneForRisk,
 } from "@/lib/power-risk";
 import { readLoweredDevices, readPowerRisk, saveLoweredDevices, savePowerRisk } from "@/lib/power-risk-state";
-import { measuredRiskReasons, summarizeReadings } from "@/lib/power-reading";
+import { measuredFloorShed, measuredRiskReasons, summarizeReadings } from "@/lib/power-reading";
 import { readPowerReadings } from "@/lib/power-reading-state";
 import { locksToRelease } from "@/lib/heating-locks";
 import { withStayHours } from "@/lib/stay-hours";
@@ -47,11 +47,12 @@ import {
   type RadiatorReading,
 } from "@/lib/radiator-load";
 import { ELECTRICAL_BUDGET, LOAD_SHEDDING_MODE } from "@/lib/electrical-budget";
-import { planShedding, type ShedState } from "@/lib/load-shedding";
+import { measuredShedActive, pickMeasuredShedZone, planShedding, type ShedState } from "@/lib/load-shedding";
 import { powerCutTransition } from "@/lib/power-cut";
 import {
   readOnlineRadiators,
   readPowerCut,
+  readHeatingLoad,
   readShedState,
   saveHeatingLoad,
   recordLoadDay,
@@ -457,6 +458,51 @@ export async function GET(request: NextRequest) {
         at: now.toISOString(),
       });
     }
+    // ─── Un étage en éco sur la mesure du Shelly (lot 1.2, `lib/power-reading.ts`) ───
+    // La maison reste à 47 A ou plus malgré le 300 L coupé : un étage (jamais le RDC) en éco pour
+    // le quart d'heure, à tour de rôle, jusqu'à un quart d'heure resté sous 40 A. Indépendant de
+    // `LOAD_SHEDDING_MODE` (l'estimation reste en observation) ; respecté par `heating-reset`.
+    let measuredShedZone: string | null = null;
+    if (measure && HEATED.has(situation)) {
+      const prevShed = await readShedState();
+      const wasMeasured = measuredShedActive(prevShed, now);
+      if (measuredFloorShed(measure, wasMeasured)) {
+        const sheddableZones = new Set(
+          config.zones.filter((z) => SHEDDABLE_MODES.has(zoneModes.get(z.id) ?? "")).map((z) => z.id),
+        );
+        const pick = pickMeasuredShedZone(sheddableZones, prevShed, now);
+        if (pick) {
+          measuredShedZone = pick.zone;
+          shed = {
+            zones: [pick.zone],
+            next: pick.next,
+            at: now.toISOString(),
+            totalW: estimatedW ?? 0,
+            remainingW: estimatedW ?? 0,
+            capW: ELECTRICAL_BUDGET.radiatorCapW,
+            source: "measured",
+          };
+          actions.push(
+            `Délestage mesuré : ${pick.zone} en éco (${measure.floorMinutes} relevé(s) à 47 A ou plus, pointe ${measure.peakA} A)`,
+          );
+          await saveShedState(shed);
+          const memo = await readHeatingLoad();
+          if (memo) await saveHeatingLoad({ ...memo, shedZones: [pick.zone], at: now.toISOString() });
+          if (!wasMeasured && (await claimDailyShedNotice(today))) {
+            await sendHeatingAlert(
+              "Délestage d'un étage",
+              `La maison reste à ${measure.last.a} A (pointe ${measure.peakA} A) malgré le ballon de 300 L coupé.\n${pick.zone} en éco ce quart d'heure, puis un autre étage à tour de rôle, jusqu'à un quart d'heure sous 40 A. Jamais le RDC.\nUne notification par jour au plus.`,
+              3,
+            ).catch(() => {});
+          }
+        }
+      } else if (wasMeasured && !sheddingActive) {
+        // Fin du délestage mesuré : l'état est vidé, sinon `heating-reset` tiendrait encore l'étage
+        // en éco jusqu'à 30 min. (Délestage estimé actif : son plan vient d'être écrit plus haut.)
+        await saveShedState({ ...prevShed!, zones: [], at: now.toISOString() });
+        actions.push("Fin du délestage mesuré : étages rendus");
+      }
+    }
     const shedZones = new Set(shed?.zones ?? []);
     const readingByDid = new Map((readings ?? []).map((r) => [r.did, r]));
 
@@ -685,6 +731,7 @@ export async function GET(request: NextRequest) {
       capW: ELECTRICAL_BUDGET.radiatorCapW,
       sheddingMode: LOAD_SHEDDING_MODE,
       shedZones: [...shedZones],
+      measuredShedZone,
       observedShedZones: observedShed,
       powerCut,
       actions,

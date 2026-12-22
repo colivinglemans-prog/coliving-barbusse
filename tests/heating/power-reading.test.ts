@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isPowerReading,
+  measuredFloorShed,
   measuredRiskReasons,
   parseReading,
   summarizeReadings,
@@ -91,5 +92,21 @@ describe("measuredRiskReasons", () => {
   it("300 L délesté par le Shelly : risque, même sous les seuils", () => {
     expect(measuredRiskReasons(sum(20, true), false)).toEqual(["shed"]);
     expect(measuredRiskReasons(sum(46, true), false)).toEqual(["shed", "measured"]);
+  });
+});
+
+describe("measuredFloorShed (lot 1.2)", () => {
+  const sum = (...as: number[]) =>
+    summarizeReadings(as.map((a, i) => ({ ...r(i, a), a })), NOW)!;
+
+  it("entre avec deux relevés instantanés à 47 A ou plus, pas un seul", () => {
+    expect(sum(47, 30).floorMinutes).toBe(1);
+    expect(measuredFloorShed(sum(47, 30), false)).toBe(false);
+    expect(measuredFloorShed(sum(47, 48, 30), false)).toBe(true);
+  });
+
+  it("déjà en cours : reste tant que la pointe atteint 40 A", () => {
+    expect(measuredFloorShed(sum(41), true)).toBe(true);
+    expect(measuredFloorShed(sum(39), true)).toBe(false);
   });
 });

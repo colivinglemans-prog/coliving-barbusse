@@ -30,6 +30,8 @@ export interface ShedState {
   totalW: number;
   remainingW: number;
   capW: number;
+  /** `measured` = décidé sur la mesure du Shelly (lot 1.2) ; absent = estimation. */
+  source?: "estimated" | "measured";
 }
 
 export function planShedding(
@@ -74,4 +76,32 @@ export function planShedding(
 export function activeShedZones(state: ShedState | null, now: Date): string[] {
   if (!state) return [];
   return now.getTime() - new Date(state.at).getTime() < STALE_MS ? state.zones : [];
+}
+
+/**
+ * Délestage **mesuré** (lot 1.2 du délestage à 12 kVA, `lib/power-reading.ts`) : la maison reste à
+ * 47 A ou plus malgré le 300 L coupé par le Shelly ⇒ **un** étage en éco pour le quart d'heure,
+ * à tour de rôle dans `SHED_ORDER` (jamais le RDC). Il ne dépend pas de `LOAD_SHEDDING_MODE` :
+ * l'estimation reste en observation, la mesure, elle, est fiable.
+ *
+ * `sheddable` : les zones qui visent le confort à ce passage (les autres n'ont rien à céder).
+ * La zone délestée au quart d'heure précédent passe après les autres. `null` = aucune zone.
+ */
+export function pickMeasuredShedZone(
+  sheddable: ReadonlySet<string>,
+  prev: ShedState | null,
+  now: Date,
+): { zone: string; next: number } | null {
+  const fresh = prev !== null && now.getTime() - new Date(prev.at).getTime() < STALE_MS;
+  const start = prev ? ((prev.next % SHED_ORDER.length) + SHED_ORDER.length) % SHED_ORDER.length : 0;
+  const rotated = [...SHED_ORDER.slice(start), ...SHED_ORDER.slice(0, start)].filter((z) => sheddable.has(z));
+  const justShed = new Set(fresh ? prev!.zones : []);
+  const zone = [...rotated.filter((z) => !justShed.has(z)), ...rotated.filter((z) => justShed.has(z))][0];
+  if (!zone) return null;
+  return { zone, next: (SHED_ORDER.indexOf(zone as (typeof SHED_ORDER)[number]) + 1) % SHED_ORDER.length };
+}
+
+/** Le délestage précédent était-il mesuré et encore valable ? (hystérésis 47 A / 40 A) */
+export function measuredShedActive(state: ShedState | null, now: Date): boolean {
+  return state?.source === "measured" && activeShedZones(state, now).length > 0;
 }

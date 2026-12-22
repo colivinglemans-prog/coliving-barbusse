@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { PowerRisk } from "@/lib/power-risk";
 import type { PowerReading } from "@/lib/power-reading";
+import type { ShedState } from "@/lib/load-shedding";
 
 // 23 h 17 à Paris (UTC+1 en hiver) : dans la fenêtre du soir.
 const EVENING = new Date("2030-01-15T22:17:00Z");
@@ -23,6 +24,8 @@ const h = vi.hoisted(() => ({
   lowered: new Set<string>() as Set<string> | null,
   refuseTemps: false,
   readings: [] as PowerReading[],
+  shed: null as ShedState | null,
+  modesSent: [] as Array<[string, string]>,
   setDeviceTemperatures: vi.fn(async (_did: string, _cft: number, _eco: number) => {}),
 }));
 
@@ -44,7 +47,9 @@ vi.mock("@/lib/heatzy", () => ({
   clearBoost: async () => {},
   saveLockedDevices: async () => {},
   setLockUntil: async () => {},
-  setDeviceMode: async () => {},
+  setDeviceMode: async (did: string, mode: string) => {
+    h.modesSent.push([did, mode]);
+  },
   setDeviceTemperatures: async (did: string, cft: number, eco: number) => {
     await h.setDeviceTemperatures(did, cft, eco);
     if (h.refuseTemps) throw new Error("Heatzy API error: 500");
@@ -97,12 +102,15 @@ vi.mock("@/lib/redis", () => ({
 vi.mock("@/lib/heating-state", () => ({
   readOnlineRadiators: async () => ["Salon", "Chambre 1", "Chambre 7"],
   readPowerCut: async () => null,
-  readShedState: async () => null,
+  readHeatingLoad: async () => null,
+  readShedState: async () => h.shed,
   saveHeatingLoad: async () => {},
   recordLoadDay: async () => {},
   saveOnlineRadiators: async () => {},
   savePowerCut: async () => {},
-  saveShedState: async () => {},
+  saveShedState: async (st: ShedState) => {
+    h.shed = st;
+  },
 }));
 
 import { GET as automation } from "@/app/api/cron/heating-automation/route";
@@ -129,6 +137,8 @@ beforeEach(() => {
   h.lowered = new Set();
   h.refuseTemps = false;
   h.readings = [];
+  h.shed = null;
+  h.modesSent = [];
   h.setDeviceTemperatures.mockClear();
 });
 
@@ -327,5 +337,65 @@ describe("heating-automation — risque mesuré par le Shelly (lot 1.B)", () => 
     const body = await runAutomation();
     expect(body.powerRisk).toMatchObject({ active: true, source: "fallback", reasons: ["guests"] });
     expect(body.powerRisk.measure).toBeUndefined();
+  });
+});
+
+describe("heating-automation — un étage en éco à 47 A mesurés (lot 1.2)", () => {
+  const at = (minAgo: number, a: number, shed = true): PowerReading => ({
+    at: new Date(Date.now() - minAgo * 60_000).toISOString(),
+    a,
+    b: 0,
+    c: 0,
+    peakA: a,
+    shed,
+  });
+  const ecoSentTo = () => h.modesSent.filter(([, m]) => m === "eco").map(([d]) => d);
+
+  it("deux relevés à 47 A malgré le 300 L coupé : le dernier étage en éco, le reste en confort", async () => {
+    h.guests = 16;
+    h.readings = [at(0, 48), at(1, 47.5), at(2, 44)];
+    const body = await runAutomation();
+    expect(body.measuredShedZone).toBe("dernier");
+    expect(ecoSentTo()).toEqual(["c7"]);
+    expect(h.shed).toMatchObject({ zones: ["dernier"], source: "measured" });
+  });
+
+  it("un seul relevé à 47 A (le pic avant la coupure) : aucun étage", async () => {
+    h.guests = 16;
+    h.readings = [at(0, 30), at(1, 49)];
+    const body = await runAutomation();
+    expect(body.measuredShedZone).toBeNull();
+    expect(ecoSentTo()).toEqual([]);
+  });
+
+  it("quart d'heure suivant, toujours chargé au-dessus de 40 A : l'étage tourne (1er)", async () => {
+    h.guests = 16;
+    h.readings = [at(0, 48), at(1, 48)];
+    await runAutomation();
+    vi.setSystemTime(new Date(EVENING.getTime() + 15 * 60_000));
+    h.readings = [at(0, 42)];
+    h.modesSent = [];
+    const body = await runAutomation();
+    expect(body.measuredShedZone).toBe("1er");
+    expect(ecoSentTo()).toEqual(["c1"]);
+  });
+
+  it("quart d'heure sous 40 A : fin, état vidé, aucun étage", async () => {
+    h.guests = 16;
+    h.readings = [at(0, 48), at(1, 48)];
+    await runAutomation();
+    vi.setSystemTime(new Date(EVENING.getTime() + 15 * 60_000));
+    h.readings = [at(0, 35, false)];
+    h.modesSent = [];
+    const body = await runAutomation();
+    expect(body.measuredShedZone).toBeNull();
+    expect(h.shed?.zones).toEqual([]);
+    expect(ecoSentTo()).toEqual([]);
+  });
+
+  it("maison vide : jamais de délestage mesuré", async () => {
+    h.guests = 0;
+    h.readings = [at(0, 50), at(1, 50)];
+    expect((await runAutomation()).measuredShedZone).toBeNull();
   });
 });
