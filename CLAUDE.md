@@ -70,6 +70,7 @@ app/
     auth/             # Login, logout, me
     availability/     # Disponibilité Beds24 (public)
     webhooks/beds24/  # Webhook « Booking » de Beds24 → passage de synchro Nuki
+    power/reading/    # POST du Shelly Pro 3EM du tableau (mesure chaque minute, x-power-secret) — délestage 12 kVA
     dashboard/
       heating/        # GET status radiateurs, POST contrôle mode
         control/      # POST changer mode device/zone/global
@@ -99,7 +100,7 @@ app/
       heating-automation/  # Modes par zone (décalés), consignes ramenées, délestage (observation), alerte de coupure
       heating-reset/       # Reset modes + températures (0h,4h,8h,12h,16h,20h)
       heating-health/      # Check connectivité + alertes ntfy
-      water-heater-automation/ # Éco 55 °C (Absence aux pics à 9 kVA seulement) ; alertes thermo arrêté / PAC à l'arrêt ; boost manuel gardé
+      water-heater-automation/ # 60 °C en séjour (dès J−1), 50 °C vide, jamais d'Absence à 12 kVA ; recharge de l'après-midi ; alertes thermo arrêté / PAC à l'arrêt / eau froide à 18 h ; relance ; boost manuel gardé
       water-heater-health/     # Absence manquante/non attendue, boost, mode, consigne, sonde → ntfy
       checkin-notifications/   # Première ouverture au clavier → ntfy
       nuki-sync/               # Horaire : codes du clavier ← réservations Beds24
@@ -884,6 +885,7 @@ tout ce qui dépend de l'heure. Sans accord, **rien ne change** (tests de non-r�
   - **Montées en chauffe échelonnées** par zone (`staggerMinutes`, `zoneHour`) : **dernier étage −15 min, RDC et chambre RDC à l'heure, 1er +15 min** (confort du soir 19 h 45 / 20 h / 20 h 15). Les descentes (7 h, départ 10 h, arrivée 17 h) restent à l'heure partout (décision de l'hôte). Toujours passer la **minute** de Paris à `expectedHeatingMode` / `resetTarget`.
   - **Charge estimée** (`lib/radiator-load.ts`) : à fond si écart ≥ 1 °C ou `Heating_state = 1`, un tiers en régulation, **hors ligne = 100 %**. Plafond et budgets dans `lib/electrical-budget.ts` (**12 kVA depuis le 06/12/2026**, plafond radiateurs 9 kW).
   - **Délestage tournant** (`lib/load-shedding.ts`) : au-delà du plafond (9 kW à 12 kVA, 6 kW à 9 kVA), des étages passent en éco un quart d'heure, ordre **dernier → 1er → chambre RDC, jamais le RDC** ; `heating-reset` respecte les zones délestées (Redis `barbusse:heating:shed`). ⚠️ **En observation** (`LOAD_SHEDDING_MODE = "observe"`) : calculé et affiché, **non appliqué** — le 9/11 à 21 h 54 l'estimation donnait 13,3 kW alors que le compteur tenait ; actif, il aurait mis les 9 chambres en éco toute la nuit. Passer en `"active"` seulement après calibrage (Linky).
+  - **Risque de dépassement des 12 kVA** (`lib/power-risk.ts`, `lib/power-reading.ts`, voir « Délestage à 12 kVA ») : chambres (jamais le RDC) à leur consigne confort −1 °C pendant le risque, rendues à la sortie ; décision dans `barbusse:power:risk`, lue par `heating-reset`.
   - **Consignes montées par les voyageurs ramenées toutes les 15 min** par `heating-automation` (boutons des Heatzy laissés libres, choix de l'hôte).
   - **Alerte de coupure** (`lib/power-cut.ts`) : 3 radiateurs ou plus hors ligne au même passage → coupure soupçonnée ; **toujours hors ligne au passage suivant** → ntfy priorité 5, puis « courant revenu » en priorité 1.
   - La charge du passage est mémorisée (`barbusse:heating:load`) pour le dashboard.
@@ -1304,6 +1306,35 @@ en ligne comme archive, et une nouvelle version datée est créée à côté.
   a révélé les 459,16 € qui basculaient de mars à avril, et ce qui prouve aujourd'hui que
   `/api/dashboard/stats` ne dépend plus du fuseau.
 
+## Délestage à 12 kVA (Shelly Pro 3EM, depuis le 22/12/2026)
+
+Après la coupure du 8→9/12 (12 kVA dépassés). Fiche d'installation et de reprise : Claude Doc
+« Barbusse — délestage du ballon 300 L : achats et installation ».
+
+- **Au tableau, sans le site** : un Shelly Pro 3EM (192.168.1.105, profil triphasé) mesure la maison
+  (voie A), la rangée des deux ballons avant son différentiel 63 A (B ; le thermo = B − C) et le
+  300 L (C). Son script coupe le 300 L par l'add-on (`switch:100`) et un contacteur **2NF** au-delà
+  de **45 A pendant 2 s**, le rend sous 30 A pendant 2 min après au moins 5 min ; relais fermé au plus
+  30 min sans réarmement. Shelly en panne ⇒ 300 L alimenté. Le script n'est **pas** dans le dépôt
+  (il porte le secret) : il se modifie par la page web locale du Shelly.
+- **Réception (lot 1.B)** : le script v2 envoie chaque minute `{a, b, c, peakA, shed}` à
+  `POST /api/power/reading`, en-tête `x-power-secret` = `SHELLY_PUSH_SECRET` (Production
+  seulement ; 401 sans secret, previews comprises — contrôle `security.webhooks`). Une heure gardée
+  dans `barbusse:power:readings`.
+- **Risque** (`heating-automation`, toutes les 15 min) : mesure de moins de 3 min ⇒ elle décide, à
+  toute heure : risque dès **43 A** de pointe sur le dernier quart d'heure ou 300 L délesté, fin
+  quand le quart d'heure est resté **sous 40 A**. Sans mesure, **mode de repli** : de 21 h 23 à 1 h 23,
+  10 voyageurs ou plus, ou 5 radiateurs forcés en confort. Pendant le risque : chambres à −1 °C
+  (`barbusse:power:lowered`, remise seulement une fois acceptée). Forçage confort de 5 radiateurs ou
+  plus avec voyageurs : confirmation au dashboard.
+- **Thermo** : plus jamais d'Absence ; 60 °C en séjour dès 24 h avant l'arrivée, 50 °C maison vide
+  (l'eau chaude qui entre dans le 300 L le fait peu démarrer) ; recharge de l'après-midi (eau < 50 °C,
+  boost jusqu'à 55 °C, 14-18 h, 10-14 h le jour d'une arrivée, radiateurs estimés sous 6 kW,
+  `barbusse:water-heater:planned-boost`) ; alerte eau < 40 °C à 18 h ; relance automatique d'un
+  thermo arrêté (`lib/water-heater-kick.ts`), jamais le soir.
+- **Reste à faire** : un étage en éco à 47 A (1.2), journal et carte (1.5), 300 L coupé maison vide
+  (1.6, script v3) ; docs/cozytouch.md et docs/heatzy.md.
+
 ## Eau chaude Cozytouch (ne monte jamais au socle)
 
 `lib/cozytouch.ts` pilote le ballon thermodynamique **Atlantic ÉGÉO 250 L** (PAC sur air ambiant, 8–35 °C d’air, appoint 1 800 W ; fiche dans `docs/cozytouch.md`), en série avec un ballon classique (API Overkiz, session cachée en Redis 8 h, device URL `modbuslink://…` en dur). Le cron `water-heater-automation` choisit un profil selon le nombre de personnes présentes ; `water-heater-health` alerte par ntfy.
@@ -1551,6 +1582,7 @@ CLEANING_WATCH_ENABLED   # Optionnel : "false" pour couper le suivi ménage sans
 CLEANING_RATES           # "Prénom:21" (€/h) — coût estimé sur la page /dashboard/suivi ; absent = pas de coût
 CAMERA_LIVE_BASE         # Optionnel : URL du pont vidéo local (go2rtc/Freebox) pour le direct dans /dashboard/video
 BEDS24_WEBHOOK_SECRET    # En-tête x-webhook-secret du webhook Beds24 (?key= en secours)
+SHELLY_PUSH_SECRET       # En-tête x-power-secret du Shelly du tableau (/api/power/reading), Production seulement, aussi dans son script
 DEEPL_API_KEY            # Local seulement (scripts/translate-reviews.mjs), pas sur Vercel
 BLOB_READ_WRITE_TOKEN    # Store Vercel Blob PRIVÉ de la sauvegarde Beds24 (posé par Vercel à la liaison du store)
 LOCKED_DEVICES           # Repli seulement (Redis injoignable) : device IDs tenus en hors-gel ; la source est Redis heatzy:locked-devices
