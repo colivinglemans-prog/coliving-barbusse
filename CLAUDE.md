@@ -96,6 +96,7 @@ app/
       bookings/[id]/nuki-code/  # GET code serrure (admin only) ← infoItems NUKI_PIN
       bookings/[id]/messages/   # GET état des 2 boutons / POST envoi arrivée|départ (admin only)
       bookings/[id]/event-link/ # POST/DELETE délier/rétablir un événement (admin only)
+      bookings/[id]/payment-links/ # GET/POST/DELETE liens de paiement Stripe d'un supplément (admin only)
     cron/
       heating-automation/  # Modes par zone (décalés), consignes ramenées, délestage (observation), alerte de coupure
       heating-reset/       # Reset modes + températures (0h,4h,8h,12h,16h,20h)
@@ -521,7 +522,7 @@ Trois portes, dans cet ordre. Aucune n'est suffisante seule.
 | Porte | Où | Ce qu'elle fait |
 |---|---|---|
 | `proxy.ts` | racine | Cookie exigé sur `/dashboard` et `/api/dashboard`. **Liste blanche** des chemins ouverts à `viewer` — l'ancien middleware tenait une liste noire de quatre préfixes, et c'est ainsi que `bookings` est resté ouvert. |
-| `guard` de route | `@/lib/auth` | `guard.denyNonAdmin(req)` en tête des routes sensibles : `invoices/prefill`, `bookings/[id]/notes`, `bookings/[id]/nuki-code`, `bookings/[id]/messages`, `bookings/[id]/stay-hours`, et les réglages du chauffage (`heating/lock` POST, `heating/override`, `heating/setpoint-boost`, `pilot-lock`, `summer-mode` POST, `add-device`, `scan`). Lecture ouverte au viewer : `stay-status` (identifiants et heures seulement). |
+| `guard` de route | `@/lib/auth` | `guard.denyNonAdmin(req)` en tête des routes sensibles : `invoices/prefill`, `bookings/[id]/notes`, `bookings/[id]/nuki-code`, `bookings/[id]/messages`, `bookings/[id]/stay-hours`, `bookings/[id]/payment-links`, et les réglages du chauffage (`heating/lock` POST, `heating/override`, `heating/setpoint-boost`, `pilot-lock`, `summer-mode` POST, `add-device`, `scan`). Lecture ouverte au viewer : `stay-status` (identifiants et heures seulement). |
 | DTO | `@sejour/socle/lib/booking-dto` | `/api/dashboard/bookings` projette vers `BookingListItem` (15 champs) ou `AdminBookingListItem` (+`price`, `email`, `mobile`, `phone`, `country`). |
 
 **Deux protections contre la fuite des `NUKI_PIN`**, fermée le 2026-09-11 (historique et
@@ -1383,6 +1384,25 @@ Facture PDF d'un paiement (virement attendu ou paiement reçu, pré-rempli depui
 - **Taxe de séjour** : Airbnb et Booking.com sont tiers collecteurs ; **Abritel non** (paiement Stripe à l'hôte) : il est dans la déclaration directe (`CANAUX_DECLARATION_DIRECTE`, 2026-12-11). L'assiette est hors taxe depuis le socle v4.3.0 (historique : docs/journal.md § Factures PDF). `invoices/prefill` revérifie le rôle elle-même (elle renvoie le PIN). Dates au jour de Paris. Pas de signe moins U+2212 dans le PDF (Helvetica).
 - Détail (socle, flux, PDF, plateformes, taxe de séjour, acompte/solde, restrictions) : [docs/factures.md](docs/factures.md).
 
+## Liens de paiement Stripe (suppléments, 2026-12-23)
+
+Bloc « Liens de paiement » de la popup du calendrier (admin seulement,
+`components/dashboard/PaymentLinksBlock.tsx`) : un lien Stripe pour un supplément (préréglage
+« Départ tardif », ou libellé libre), 1 à 2 000 €.
+- Mécanique : `lib/stripe-links.ts`, route `app/api/dashboard/bookings/[id]/payment-links/route.ts`
+  (`denyNonAdmin`, même origine et JSON pour écrire, 404 hors maison, 503 sans Redis ou sans
+  `STRIPE_PAYMENT_LINKS_KEY`, **aucun repli** sur la clé de lecture des factures).
+- Chaque lien n'accepte **qu'un paiement** (`completed_sessions.limit = 1`) et porte
+  `metadata.bookingId` / `kind`, recopiées sur le paiement (description « Coliving Barbusse — <libellé> ») :
+  il se facture depuis l'onglet Stripe de `/dashboard/invoices`.
+- Liens rangés dans Redis `barbusse:payment-links:<id>` (hachage, un champ par lien) ; « payé » est
+  relu chez Stripe (`checkout.sessions.list`) à chaque ouverture de la popup, jamais stocké. Un lien
+  ne se supprime pas chez Stripe : « Désactiver » le met `active: false`.
+- **Un départ tardif payé n'enregistre aucune heure** : la popup rappelle de saisir l'heure
+  convenue (décision de l'hôte : l'heure seulement une fois le paiement reçu).
+- ⚠️ Pour une réservation Airbnb, faire payer hors plateforme va contre le règlement d'Airbnb :
+  risque assumé par l'hôte le 2026-12-23 (la demande d'argent Airbnb n'aboutissait pas).
+
 ## Dashboard Fiscalité LMNP / LMP (`/dashboard/fiscal`)
 
 Estimation indicative (IR + PS/SSI, test LMP) depuis les séjours Beds24, la variable `FISCAL_ANNEE_<année>` (le JSON de l'année : biens, charges, amortissements ; **hors du dépôt public depuis le 2026-12-11**, `.env.local` + Vercel Production, socle v4.3.0 ; repli sur `data/fiscal/<année>.json`, ignoré par git) et les variables `FISCAL_*` du foyer ; **ne remplace pas la déclaration** (LMNP.ai). Moteur au socle (`@sejour/socle/lib/fiscal/*`), données et accès ici (`lib/fiscal.ts`). Admin seulement.
@@ -1624,6 +1644,8 @@ INVOICE_BIC              # BIC / SWIFT
 INVOICE_BANK_NAME        # Nom de la banque
 INVOICE_WEBSITE          # URL du site affichée sur la facture (optionnel)
 STRIPE_SECRET_KEY        # Clé Stripe (restricted read-only suffit) pour lister les paiements
+STRIPE_PAYMENT_LINKS_KEY # Clé restreinte DÉDIÉE aux liens de paiement : Products, Prices, Payment Links (écriture),
+                         # Checkout Sessions (lecture). Production + .env.local. Jamais de repli sur STRIPE_SECRET_KEY.
 
 # Notifications push (alertes des crons, check-in, veille des événements, pricing, sauvegarde)
 NTFY_TOPIC                            # URL complète du topic ntfy (ex https://ntfy.sh/coliving-barbusse-xxx)

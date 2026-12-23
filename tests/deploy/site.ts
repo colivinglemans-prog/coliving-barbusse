@@ -212,6 +212,8 @@ const site = {
       // écriture admin seulement. Le POST est refusé par la garde avant toute lecture du corps.
       { path: "/api/dashboard/stay-status", anonymous: [401], viewer: [200] },
       { path: "/api/dashboard/bookings/1/stay-hours", method: "POST", anonymous: [401], viewer: [403] },
+      // Liens de paiement Stripe (2026-12-23) : admin seulement, lecture comprise.
+      { path: "/api/dashboard/bookings/1/payment-links", anonymous: [401], viewer: [403] },
     ],
     cronRoutes: CRON_ROUTES,
     webhooks: [

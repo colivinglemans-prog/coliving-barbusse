@@ -21,6 +21,7 @@ import { addMonths, daysInMonth, firstDayOfMonth, formatDate } from "@sejour/soc
 import { nightsBetween } from "@sejour/socle/lib/booking";
 import { chartEuro } from "@sejour/socle/lib/chart-theme";
 import GuestShareBlock from "@/components/dashboard/GuestShareBlock";
+import PaymentLinksBlock from "@/components/dashboard/PaymentLinksBlock";
 import type { DepartureBadge } from "@/lib/departure-detection";
 import { GuestMessagesBookingPanel } from "@sejour/socle/components/GuestMessagesDashboard";
 import {
@@ -1383,6 +1384,15 @@ export default function BookingCalendar({ bookings, showPrices = true, showChann
                   bookingId={popup.booking.id}
                   firstName={popup.booking.firstName}
                   country={popup.booking.country}
+                />
+              )}
+
+              {isAdmin && popup.booking.id > 0 && (
+                <PaymentLinksBlock
+                  key={`payment-links-${popup.booking.id}`}
+                  bookingId={popup.booking.id}
+                  departure={popup.booking.departure}
+                  hasAgreedDeparture={stayHours[popup.booking.id]?.departureHour != null}
                 />
               )}
 

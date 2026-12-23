@@ -102,6 +102,9 @@ plateforme, qui l'interdit), et **jamais vers une adresse relais** (`@guest.book
   directement par Airbnb : elle n'est pas incluse dans cette facture. »
 - **Acompte / solde** : pas de ventilation (forfait), le champ est masqué.
 - **Onglet Stripe** : la taxe n'est ventilée que si le paiement couvre tout le séjour.
+- **Liens de paiement** (popup du calendrier, 2026-12-23) : un supplément payé par lien
+  (départ tardif…) arrive dans l'onglet Stripe avec la description « Coliving Barbusse — <libellé> »
+  et `metadata.bookingId` ; il se facture comme tout paiement Stripe (voir `CLAUDE.md` § Liens de paiement).
   `findBookingByStripeIds` demande désormais `includeInvoiceItems` pour la lire.
 - `getStripePayment` accepte enfin un `ch_…` (il remonte au Payment Intent) : la route
   l'annonçait, mais seul un `pi_…` fonctionnait.
