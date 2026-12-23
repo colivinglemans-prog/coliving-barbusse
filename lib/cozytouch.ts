@@ -643,6 +643,9 @@ export function heaterDead(
  * tableau coupé pour poser le Shelly : 16 h sans chauffe, eau de 44 à 34 °C). Un passage en
  * `manualEcoInactive` l'a débloqué le 23/12.
  *
+ * **Après une hausse de consigne** (préchauffe 50 → 60 °C), on laisse 4 h au thermo avant de le
+ * dire bloqué (décision de l'hôte du 23/12/2026) : un démarrage lent n'est pas un blocage.
+ *
  * Jamais sur la sonde du bas seule (elle descend à chaque tirage), jamais pendant ou depuis une
  * Absence (le thermo ne chauffe pas, c'est voulu). `false` **seulement si le compteur d'énergie
  * avance** ; `null` = on ne sait pas (données absentes, mesure trop récente, sonde du milieu
@@ -650,7 +653,7 @@ export function heaterDead(
  * le compteur d'énergie est un capteur à part, qui peut se figer seul côté cloud). Tolérance : celle
  * de `heaterDead`, 10 Wh par heure.
  */
-export const HEATER_IDLE = { afterMs: 2 * 60 * 60 * 1000, gapC: 10 } as const;
+export const HEATER_IDLE = { afterMs: 2 * 60 * 60 * 1000, gapC: 10, afterRaiseMs: 4 * 60 * 60 * 1000 } as const;
 
 export function heaterIdle(
   status: Pick<
@@ -667,6 +670,8 @@ export function heaterIdle(
   } | null,
   now: Date,
   absenceSince: boolean,
+  /** Consigne montée depuis moins de `HEATER_IDLE.afterRaiseMs` (`targetRaisedWithin`). */
+  targetRaisedRecently = false,
 ): boolean | null {
   if (!earlier || earlier.energy == null || status.energyConsumption == null) return null;
   const elapsedMs = now.getTime() - new Date(earlier.at).getTime();
@@ -674,6 +679,8 @@ export function heaterIdle(
   const toleranceWh = (HEATER_DEAD.toleranceWhPerHour * elapsedMs) / 3_600_000;
   if (status.energyConsumption - earlier.energy > toleranceWh) return false;
   if (status.absenceActive || absenceSince) return null;
+  // Préchauffe : 4 h laissées au thermo après une hausse de consigne (décision de l'hôte, 23/12).
+  if (targetRaisedRecently) return null;
   const ran = (a?: number, b?: number) => a != null && b != null && a > b;
   if (ran(status.heatPumpHours, earlier.heatPumpHours) || ran(status.electricHours, earlier.electricHours)) return null;
   const middleNow = plausibleMiddle(status);

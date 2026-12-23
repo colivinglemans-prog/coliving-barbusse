@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   open: new Set<string>(),
   dead: null as boolean | null,
   idle: null as boolean | null,
+  reading: null as Record<string, unknown> | null,
   alerts: [] as Array<{ subject: string; priority: number | undefined }>,
   boostSince: null as string | null,
   radiatorsW: 3000 as number | null,
@@ -76,6 +77,7 @@ vi.mock("@/lib/water-heater-log", () => ({
   readWaterHeaterLog: async () => [],
   thermoPowerW: () => null,
   resetBoostSince: async () => {},
+  targetRaisedWithin: () => false,
   trackBoostSince: async (active: boolean, now: Date) => {
     if (!active) {
       h.boostSince = null;
@@ -98,6 +100,7 @@ vi.mock("@/lib/alert-memory", () => ({
 }));
 vi.mock("@/lib/vacant-cut-run", () => ({ runVacantCut: async () => null }));
 vi.mock("@/lib/heartbeat", () => ({ beat: async () => {} }));
+vi.mock("@/lib/power-reading-state", () => ({ readLatestReading: async () => h.reading }));
 
 import { GET } from "@/app/api/cron/water-heater-automation/route";
 
@@ -125,6 +128,7 @@ beforeEach(() => {
   h.open = new Set();
   h.dead = null;
   h.idle = null;
+  h.reading = null;
   h.alerts = [];
   h.boostSince = null;
   h.radiatorsW = 3000;
@@ -296,6 +300,48 @@ describe("water-heater-automation — relance automatique du thermo", () => {
     expect(h.setDHWMode).toHaveBeenCalledWith("manualEcoInactive");
     expect(h.setBoostMode).toHaveBeenCalledWith(false);
     expect(h.alerts.at(-1)).toEqual({ subject: "Ballon bloqué : relance automatique", priority: 4 });
+  });
+
+  it("radiateurs à 7 kW au pas de la marche forcée : relance interrompue, pas d'appoint", async () => {
+    deadThermo();
+    await run();
+    h.status = { ...h.status, mode: "manualEcoInactive" };
+    h.radiatorsW = 7000;
+    later(15);
+    await run();
+    expect(h.setBoostMode).not.toHaveBeenCalled();
+    expect(h.kick).toMatchObject({ step: "done", outcome: "interrompu" });
+    expect(h.planned).toBeNull();
+  });
+
+  it("maison à 42 A pendant la marche forcée : arrêtée, relance interrompue (pas d'échec)", async () => {
+    deadThermo();
+    await run();
+    later(15);
+    await run();
+    expect(h.planned).toMatchObject({ reason: "kick" });
+    h.status = { ...h.status, mode: "manualEcoInactive", boostActive: true };
+    later(30);
+    h.reading = { at: new Date(MORNING.getTime() + 29 * 60_000).toISOString(), a: 42, b: 0, c: 0, peakA: 42, shed: false };
+    await run();
+    expect(h.planned).toMatchObject({ reason: "kick", endReason: "maison à 42 A" });
+    expect(h.kick).toMatchObject({ step: "done", outcome: "interrompu" });
+    expect(h.setBoostMode).toHaveBeenLastCalledWith(false);
+    expect(h.alerts.map((a) => a.priority)).toEqual([4]);
+  });
+
+  it("mesure du Shelly vieille de plus de 3 min : ignorée", async () => {
+    deadThermo();
+    h.reading = { at: new Date(MORNING.getTime() - 10 * 60_000).toISOString(), a: 50, b: 0, c: 0, peakA: 50, shed: false };
+    await run();
+    expect(h.kick).toMatchObject({ step: "mode" });
+  });
+
+  it("radiateurs à 7 kW : pas de départ de relance", async () => {
+    deadThermo();
+    h.radiatorsW = 7000;
+    await run();
+    expect(h.kick).toBeNull();
   });
 
   it("thermo bloqué à null avec l'alerte ouverte, ou marche forcée à la main : pas de relance", async () => {

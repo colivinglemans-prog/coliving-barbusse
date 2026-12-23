@@ -9,6 +9,7 @@ import { HEATER_IDLE, heaterIdle } from "@/lib/cozytouch";
 import { heatingFindings } from "@/lib/water-heater-heating";
 import { nextAlertState, type AlertState } from "@sejour/socle/lib/alert-state";
 import { arrivalWithinHours, nextDay } from "@/lib/bookings";
+import { targetRaisedWithin, type WaterHeaterLogEntry } from "@/lib/water-heater-log";
 
 const E = 3_102_453;
 const NOW = new Date("2026-12-22T21:23:00Z"); // 22 h 23 à Paris
@@ -57,6 +58,22 @@ describe("heaterIdle — thermo bloqué", () => {
 
   it("vieux relevé de 16 h (trou de journal pendant une coupure) : toujours bloqué", () => {
     expect(heaterIdle(stuck, { ...before, at: "2026-12-22T05:23:00Z" }, NOW, false)).toBe(true);
+  });
+
+  it("consigne montée depuis moins de 4 h (préchauffe) → on ne sait pas", () => {
+    expect(heaterIdle(stuck, before, NOW, false, true)).toBeNull();
+  });
+
+  it("targetRaisedWithin : hausse dans les 4 h, ou juste avant la dernière entrée de la période", () => {
+    const at = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+    const e = (h: number, target: number) => ({ at: at(h), target }) as WaterHeaterLogEntry;
+    const ms = HEATER_IDLE.afterRaiseMs;
+    expect(targetRaisedWithin([e(1, 60), e(2, 60), e(3, 50)], NOW, ms, 60)).toBe(true);
+    // Journal horaire : l'entrée de 3 h 30 a 60, la dernière d'avant (4 h 30) a 50 → hausse entre les deux.
+    expect(targetRaisedWithin([e(0.5, 60), e(3.5, 60), e(4.5, 50)], NOW, ms, 60)).toBe(true);
+    expect(targetRaisedWithin([e(1, 60), e(4, 60), e(5, 50)], NOW, ms, 60)).toBe(false);
+    expect(targetRaisedWithin([e(1, 50), e(2, 60)], NOW, ms, 50)).toBe(false); // baisse : rien
+    expect(targetRaisedWithin([], NOW, ms, 60)).toBe(false);
   });
 
   it("Absence en cours ou depuis le vieux relevé → on ne sait pas", () => {

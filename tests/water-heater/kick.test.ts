@@ -3,7 +3,7 @@
  * pas, et une seule relance par épisode. Données inventées.
  */
 import { describe, expect, it } from "vitest";
-import { KICK, kickDecision, kickInProgress, type HeaterKick } from "@/lib/water-heater-kick";
+import { KICK, kickDecision, kickInProgress, kickLoadStop, type HeaterKick } from "@/lib/water-heater-kick";
 
 const NOW = new Date("2030-01-15T08:08:00Z"); // 9 h 08 à Paris
 const NINE = 9 * 60 + 8;
@@ -59,6 +59,15 @@ describe("kickDecision — départ", () => {
   it("pas « mode » tombé dans la fenêtre du soir : relance interrompue, sans marche forcée", () => {
     const d = kickDecision({ ...base, current: mode, minuteOfDay: 21 * 60 + 23, now: later(15) });
     expect(d).toMatchObject({ action: "interrupted", kick: { step: "done", outcome: "interrompu" } });
+  });
+});
+
+describe("kickLoadStop — garde de charge de la marche forcée", () => {
+  it("radiateurs au-delà de 6 kW ou maison au-delà de 40 A : arrêt ; inconnu : rien", () => {
+    expect(kickLoadStop(6000, 40)).toBeNull();
+    expect(kickLoadStop(6001, null)).toBe("radiateurs à 6001 W");
+    expect(kickLoadStop(null, 40.5)).toBe("maison à 40.5 A");
+    expect(kickLoadStop(null, null)).toBeNull();
   });
 });
 

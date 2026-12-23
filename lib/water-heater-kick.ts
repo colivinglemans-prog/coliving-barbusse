@@ -1,5 +1,6 @@
 import { inRiskWindow, RISK_WINDOW } from "./power-risk";
-import type { PlannedBoost } from "./water-heater-planned";
+import { RECHARGE, type PlannedBoost } from "./water-heater-planned";
+import { MEASURED_RULES } from "./power-reading";
 
 /**
  * **Relance automatique du thermo** (plan de délestage à 12 kVA, lot 1.3, validé par l'hôte le
@@ -62,6 +63,20 @@ export type KickDecision =
   | { action: "recovered"; kick: HeaterKick }
   | { action: "failed"; kick: HeaterKick }
   | { action: "interrupted"; kick: HeaterKick };
+
+/**
+ * **Garde de charge de la relance** (décision de l'hôte du 23/12/2026) : la marche forcée de
+ * relance (appoint de 1 800 W, jusqu'à 3 h) ne part pas, ou s'arrête, si les radiateurs sont
+ * estimés au-delà de 6 kW (le seuil de la recharge de l'après-midi) ou si le Shelly mesure plus de
+ * 40 A sur la maison (le seuil de retour à la normale du délestage). Une charge inconnue n'arrête
+ * rien : la relance sert l'eau chaude des voyageurs, le Shelly déleste le 300 L à 45 A.
+ * `null` = rien n'empêche la marche forcée ; sinon la raison, pour le journal.
+ */
+export function kickLoadStop(radiatorsW: number | null, houseA: number | null): string | null {
+  if (radiatorsW !== null && radiatorsW > RECHARGE.maxRadiatorsW) return `radiateurs à ${radiatorsW} W`;
+  if (houseA !== null && houseA > MEASURED_RULES.stayA) return `maison à ${houseA} A`;
+  return null;
+}
 
 /** Relance en cours (mode ou marche forcée) : le contrôle n'en signale ni le mode ni le boost. */
 export function kickInProgress(k: HeaterKick | null): boolean {

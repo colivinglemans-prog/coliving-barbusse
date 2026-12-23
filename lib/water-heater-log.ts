@@ -109,6 +109,24 @@ export function entryOlderThan(
   );
 }
 
+/**
+ * La consigne a monté depuis moins de `ms` (préchauffe 50 → 60 °C, 24 h avant une arrivée) : une
+ * entrée de cette période, ou la dernière d'avant, avait une consigne plus basse que `current`.
+ * La dernière d'avant compte, car le journal n'écrit qu'une entrée par heure quand rien ne change.
+ */
+export function targetRaisedWithin(
+  entries: readonly WaterHeaterLogEntry[],
+  now: Date,
+  ms: number,
+  current: number,
+): boolean {
+  for (const e of entries) {
+    if (e.target < current) return true;
+    if (now.getTime() - new Date(e.at).getTime() >= ms) return false;
+  }
+  return false;
+}
+
 /** Une entrée par heure au plus quand rien n'a changé : `true` si celle-ci peut s'écrire. */
 export async function claimHourlyLogSlot(): Promise<boolean> {
   try {

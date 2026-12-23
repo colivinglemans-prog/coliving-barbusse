@@ -36,6 +36,7 @@ import {
   readWaterHeaterLog,
   thermoPowerW,
   resetBoostSince,
+  targetRaisedWithin,
   trackBoostSince,
 } from "@/lib/water-heater-log";
 import { heatingFindings } from "@/lib/water-heater-heating";
@@ -51,7 +52,9 @@ import {
   type PlannedBoost,
 } from "@/lib/water-heater-planned";
 import { readHeaterKick, readPlannedBoost, saveHeaterKick, savePlannedBoost } from "@/lib/water-heater-planned-state";
-import { kickDecision, kickInProgress, type HeaterKick, type KickDecision } from "@/lib/water-heater-kick";
+import { kickDecision, kickInProgress, kickLoadStop, type HeaterKick, type KickDecision } from "@/lib/water-heater-kick";
+import { readLatestReading } from "@/lib/power-reading-state";
+import { READING_FRESH_MS } from "@/lib/power-reading";
 
 /**
  * Pilotage du ballon thermo, toutes les 15 min (cron-job.org).
@@ -165,7 +168,13 @@ export async function GET(request: NextRequest) {
     const dead = heaterDead(status, entryOlderThan(log, now, HEATER_DEAD.afterMs, "energy"), now);
     // Thermo bloqué (23/12) : compteur d'énergie figé 2 h, eau du milieu loin de la consigne.
     const idleEarlier = entryOlderThan(log, now, HEATER_IDLE.afterMs, "energy");
-    const idle = heaterIdle(status, idleEarlier, now, absenceSince(log, idleEarlier?.at));
+    const idle = heaterIdle(
+      status,
+      idleEarlier,
+      now,
+      absenceSince(log, idleEarlier?.at),
+      targetRaisedWithin(log, now, HEATER_IDLE.afterRaiseMs, status.targetTemperature),
+    );
 
     // Marche forcée lancée à la main sur une eau froide : ni le boost ni le mode ne sont touchés.
     const boostSince = await trackBoostSince(status.boostActive, now, status.isAvailable);
@@ -180,7 +189,12 @@ export async function GET(request: NextRequest) {
     // confirmé.
     // État Redis illisible (`undefined`) : pas de relance sans savoir où l'on en est.
     const open = await confirmedIds("water-heater-heating");
-    const kickDec: KickDecision =
+    // Charge de la maison : radiateurs estimés (moins de 20 min) et mesure du Shelly (moins de 3 min).
+    const radiators = freshLoad(await readHeatingLoad(), now);
+    const reading = await readLatestReading();
+    const houseA = reading && now.getTime() - Date.parse(reading.at) < READING_FRESH_MS ? reading.a : null;
+    const loadStop = kickLoadStop(radiators ? radiators.totalW : null, houseA);
+    let kickDec: KickDecision =
       kick === undefined || manualBoost
         ? { action: "none" }
         : kickDecision({
@@ -193,6 +207,12 @@ export async function GET(request: NextRequest) {
             energy: status.energyConsumption,
             now,
           });
+    // Garde de charge (décision du 23/12) : pas de relance qui finirait en marche forcée sur une
+    // maison chargée ; au pas de la marche forcée, la relance s'arrête là.
+    if (loadStop && kickDec.action === "start") kickDec = { action: "none" };
+    if (loadStop && kickDec.action === "boost") {
+      kickDec = { action: "interrupted", kick: { ...kickDec.kick, step: "done", outcome: "interrompu", endedAt: now.toISOString() } };
+    }
     let kickNow: HeaterKick | null = kick ?? null;
     let plannedNow: PlannedBoost | null = planned;
     let kickMode = false;
@@ -223,7 +243,7 @@ export async function GET(request: NextRequest) {
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
     } else if (kickDec.action === "interrupted") {
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
-      journal.push("relance interrompue : soirée");
+      journal.push(`relance interrompue : ${loadStop ?? "soirée"}`);
     } else if (kickDec.action === "recovered" || kickDec.action === "failed") {
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
       journal.push(kickDec.action === "recovered" ? "relance : thermo reparti" : "relance : échec");
@@ -236,20 +256,24 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Marche forcée de la relance : arrêtée à la consigne − 5 °C, à son échéance ou sans voyageurs.
+    // Marche forcée de la relance : arrêtée à la consigne − 5 °C, à son échéance, sans voyageurs,
+    // ou sur une maison chargée (la relance est alors interrompue, pas un échec).
     if (plannedActive(plannedNow) && plannedNow.reason === "kick" && kickDec.action !== "boost") {
-      const stop = plannedStopReason(plannedNow, water, guests, now);
+      const stop = plannedStopReason(plannedNow, water, guests, now) ?? loadStop;
       if (stop) {
         plannedNow = { ...plannedNow, endedAt: now.toISOString(), endReason: stop };
         await savePlannedBoost(plannedNow);
         journal.push(`marche forcée de la relance arrêtée (${stop})`);
+        if (stop === loadStop && kickNow && kickNow.step === "boost") {
+          const interrupted: HeaterKick = { ...kickNow, step: "done", outcome: "interrompu", endedAt: now.toISOString() };
+          if (await saveHeaterKick(interrupted)) kickNow = interrupted;
+        }
       }
     }
 
     // Recharge de l'après-midi (`lib/water-heater-planned.ts`) : sous 50 °C, marche forcée jusqu'à
     // 55 °C, 3 h au plus, 14 h-18 h (10 h-14 h le jour d'une arrivée), radiateurs estimés sous 6 kW.
     // Jamais pendant une relance.
-    const radiators = freshLoad(await readHeatingLoad(), now);
     const recharge = manualBoost || kickInProgress(kickNow)
       ? ({ action: "none" } as const)
       : rechargeDecision({
