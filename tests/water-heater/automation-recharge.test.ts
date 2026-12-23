@@ -168,6 +168,16 @@ describe("water-heater-automation — recharge de l'après-midi", () => {
     expect(h.setTargetTemperature).toHaveBeenCalledWith(60);
   });
 
+  it("veille d'une arrivée, maison vide, eau à 45 °C à 15 h : préchauffe à 60 °C par la PAC, pas de recharge", async () => {
+    h.bookings = [{ arrival: "2030-01-16", departure: "2030-01-18", numAdult: 12, numChild: 0, status: "confirmed" }];
+    h.status = { ...h.status, targetTemperature: 50 };
+    const body = await run();
+    expect(body.guests).toBe(12);
+    expect(body.recharge).toBe("none");
+    expect(h.setBoostMode).not.toHaveBeenCalled();
+    expect(h.setTargetTemperature).toHaveBeenCalledWith(60);
+  });
+
   it("radiateurs estimés à 7 kW : pas de recharge", async () => {
     h.radiatorsW = 7000;
     const body = await run();

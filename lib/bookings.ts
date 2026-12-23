@@ -130,16 +130,43 @@ export function countGuests(
 
 /**
  * Voyageurs pour le **thermo**, préchauffe comprise (plan de délestage, lot 1.1, décision de
- * l'hôte du 13/12/2026) : ceux de `countGuests`, plus ceux qui arrivent **dans les 24 h**. Le
- * thermo passe ainsi à sa consigne de séjour (60 °C) la veille, à l'heure d'arrivée (17 h, ou
- * l'arrivée anticipée convenue), et non plus à 11 h le jour même : le gain est faible (environ
- * 1,5 kWh), mais il couvre les arrivées anticipées.
+ * l'hôte du 13/12/2026) : ceux de `countGuests`, plus ceux qui arrivent **demain**. Le thermo passe
+ * ainsi à sa consigne de séjour (60 °C) la veille **dès 12 h** (depuis le 23/12 ; à l'heure
+ * d'arrivée, 17 h, du 13 au 23/12), ou dès l'heure d'arrivée anticipée convenue si elle est plus
+ * tôt, et non plus à 11 h le jour même : il couvre les arrivées anticipées.
  *
  * Réservé au thermo : le risque de dépassement (`lib/power-risk.ts`) et le chauffage comptent les
  * seuls voyageurs présents (`countGuests`). Les réservations doivent contenir les arrivées du
  * lendemain (`getBookingsAround`, pas `getActiveBookings`).
  */
 export const WATER_HEATER_PREHEAT_HOURS = 24;
+
+/**
+ * Heure de départ de la préchauffe la veille de l'arrivée (décision de l'hôte du 23/12/2026) :
+ * **12 h**, et non plus l'heure d'arrivée (17 h). La PAC prend l'air du garage : elle chauffe
+ * mieux aux heures chaudes, et la montée de 50 à 60 °C se termine avant la soirée (fenêtre du soir
+ * à 21 h 23) au lieu de s'y prolonger. Une arrivée anticipée avant midi garde ses 24 h (l'heure
+ * convenue, si elle est plus tôt).
+ */
+export const WATER_HEATER_PREHEAT_START_HOUR = 12;
+
+function preheatStartHour(arrivalHour?: number): number {
+  return Math.min(WATER_HEATER_PREHEAT_START_HOUR, arrivalHour ?? STANDARD_HOURS.arrival);
+}
+
+/**
+ * Voyageurs arrivant **demain** comptés dès aujourd'hui par la préchauffe : la recharge de
+ * l'après-midi (marche forcée sur la résistance) ne les sert pas, c'est la PAC qui doit monter.
+ */
+export function preheatOnlyGuests(
+  bookings: readonly GuestCountStay[],
+  tomorrow: string,
+  hour: number,
+): number {
+  return bookings
+    .filter((b) => b.arrival === tomorrow && hour >= preheatStartHour(b.arrivalHour))
+    .reduce((sum, b) => sum + (b.numAdult ?? 0) + (b.numChild ?? 0), 0);
+}
 
 export function waterHeaterGuests(
   bookings: readonly GuestCountStay[],
@@ -151,12 +178,11 @@ export function waterHeaterGuests(
     .filter((b) => {
       // Arrivée aujourd'hui, avant l'heure où `countGuests` la compte : la préchauffe a commencé hier.
       if (b.arrival === today) return b.departure > today && hour < waterHeaterArrivalHour(b.arrivalHour);
-      // Arrivée demain : comptée dès la même heure aujourd'hui (24 h avant).
-      if (b.arrival === tomorrow) return hour >= (b.arrivalHour ?? STANDARD_HOURS.arrival);
       return false;
     })
     .reduce((sum, b) => sum + (b.numAdult ?? 0) + (b.numChild ?? 0), 0);
-  return countGuests(bookings, today, hour) + arriving;
+  // Arrivée demain : comptée dès midi aujourd'hui (`preheatOnlyGuests`).
+  return countGuests(bookings, today, hour) + arriving + preheatOnlyGuests(bookings, tomorrow, hour);
 }
 
 /**

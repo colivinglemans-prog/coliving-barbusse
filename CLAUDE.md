@@ -1335,10 +1335,13 @@ Après la coupure du 8→9/12 (12 kVA dépassés). Fiche d'installation et de re
   avec voyageurs seulement. État `barbusse:heating:shed` (`source: "measured"`), respecté par
   `heating-reset`, vidé à la fin. **Indépendant de `LOAD_SHEDDING_MODE`** (le délestage estimé
   reste en observation). ntfy « Délestage d'un étage », priorité 3, une par jour au plus.
-- **Thermo** : plus jamais d'Absence ; 60 °C en séjour dès 24 h avant l'arrivée, 50 °C maison vide
+- **Thermo** : plus jamais d'Absence ; 60 °C en séjour dès **12 h la veille de l'arrivée** (depuis
+  le 23/12 : la PAC chauffe aux heures chaudes et finit avant le soir ; une arrivée anticipée avant
+  midi garde ses 24 h, `WATER_HEATER_PREHEAT_START_HOUR`), 50 °C maison vide
   (l'eau chaude qui entre dans le 300 L le fait peu démarrer) ; recharge de l'après-midi (eau < 50 °C,
   boost jusqu'à 55 °C, 14-18 h, 10-14 h le jour d'une arrivée, radiateurs estimés sous 6 kW,
-  `barbusse:water-heater:planned-boost`) ; alerte eau < 40 °C à 18 h ; relance automatique d'un
+  `barbusse:water-heater:planned-boost`), **jamais pour les seuls arrivants du lendemain**
+  (`preheatOnlyGuests` : la préchauffe se fait par la PAC, pas par la résistance) ; alerte eau < 40 °C à 18 h ; relance automatique d'un
   thermo arrêté ou bloqué (`lib/water-heater-kick.ts`), jamais le soir ni dans l'heure d'avant.
 - **Thermo bloqué (23/12/2026)** : après une coupure de courant (8-9/12, 22/12 pour la pose du
   Shelly), l'ÉGÉO reste en Éco sans plus chauffer ; un passage en `manualEcoInactive` le débloque.

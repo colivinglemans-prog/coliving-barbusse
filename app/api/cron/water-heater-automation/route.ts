@@ -18,7 +18,14 @@ import {
   setBoostMode,
   setTargetTemperature,
 } from "@/lib/cozytouch";
-import { arrivalWithinHours, getBookingsAround, nextDay, waterHeaterGuests, guestsAround } from "@/lib/bookings";
+import {
+  arrivalWithinHours,
+  getBookingsAround,
+  guestsAround,
+  nextDay,
+  preheatOnlyGuests,
+  waterHeaterGuests,
+} from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
 import { beat } from "@/lib/heartbeat";
@@ -285,12 +292,14 @@ export async function GET(request: NextRequest) {
 
     // Recharge de l'après-midi (`lib/water-heater-planned.ts`) : sous 50 °C, marche forcée jusqu'à
     // 55 °C, 3 h au plus, 14 h-18 h (10 h-14 h le jour d'une arrivée), radiateurs estimés sous 6 kW.
-    // Jamais pendant une relance.
+    // Jamais pendant une relance. La veille d'une arrivée, les arrivants de demain ne comptent pas :
+    // la préchauffe dès 12 h se fait par la PAC, pas par la résistance (décision du 23/12).
+    const rechargeGuests = guests - preheatOnlyGuests(bookings, tomorrowParis(), hour);
     const recharge = manualBoost || kickInProgress(kickNow)
       ? ({ action: "none" } as const)
       : rechargeDecision({
           current: plannedNow,
-          guests,
+          guests: rechargeGuests,
           arrivalDay: isArrivalDay(bookings, today),
           minuteOfDay,
           water,

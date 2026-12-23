@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countGuests, waterHeaterGuests, WATER_HEATER_SWITCH_HOUR, type GuestCountStay } from "@/lib/bookings";
+import { countGuests, preheatOnlyGuests, waterHeaterGuests, WATER_HEATER_SWITCH_HOUR, type GuestCountStay } from "@/lib/bookings";
 import { getWaterHeaterProfile } from "@/lib/cozytouch";
 import type { Beds24Booking } from "@/lib/types";
 
@@ -48,7 +48,7 @@ describe("countGuests", () => {
   });
 });
 
-describe("waterHeaterGuests — préchauffe du thermo 24 h avant l'arrivée", () => {
+describe("waterHeaterGuests — préchauffe du thermo la veille dès 12 h", () => {
   const TODAY = "2030-03-10";
   const TOMORROW = "2030-03-11";
   const stay = (arrival: string, departure: string, extra: Partial<GuestCountStay> = {}): GuestCountStay => ({
@@ -59,17 +59,24 @@ describe("waterHeaterGuests — préchauffe du thermo 24 h avant l'arrivée", ()
     ...extra,
   });
 
-  it("arrivée demain : comptée dès 17 h aujourd'hui, pas avant", () => {
+  it("arrivée demain (17 h) : comptée dès 12 h aujourd'hui, pas avant (aux heures chaudes pour la PAC)", () => {
     const b = [stay(TOMORROW, "2030-03-13")];
-    expect(waterHeaterGuests(b, TODAY, TOMORROW, 16)).toBe(0);
-    expect(waterHeaterGuests(b, TODAY, TOMORROW, 17)).toBe(10);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 11)).toBe(0);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 12)).toBe(10);
     expect(waterHeaterGuests(b, TODAY, TOMORROW, 23)).toBe(10);
   });
 
-  it("arrivée anticipée demain à 12 h : comptée dès 12 h aujourd'hui", () => {
-    const b = [stay(TOMORROW, "2030-03-13", { arrivalHour: 12 })];
-    expect(waterHeaterGuests(b, TODAY, TOMORROW, 11)).toBe(0);
-    expect(waterHeaterGuests(b, TODAY, TOMORROW, 12)).toBe(10);
+  it("arrivée anticipée demain à 9 h : comptée dès 9 h aujourd'hui (24 h gardées)", () => {
+    const b = [stay(TOMORROW, "2030-03-13", { arrivalHour: 9 })];
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 8)).toBe(0);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 9)).toBe(10);
+  });
+
+  it("preheatOnlyGuests : les seuls arrivants de demain déjà comptés (exclus de la recharge)", () => {
+    const b = [stay("2030-03-08", TOMORROW, { numAdult: 4, numChild: 0 }), stay(TOMORROW, "2030-03-14")];
+    expect(preheatOnlyGuests(b, TOMORROW, 11)).toBe(0);
+    expect(preheatOnlyGuests(b, TOMORROW, 15)).toBe(10);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 15) - preheatOnlyGuests(b, TOMORROW, 15)).toBe(4);
   });
 
   it("arrivée aujourd'hui : comptée toute la journée, même avant 11 h", () => {
