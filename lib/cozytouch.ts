@@ -638,20 +638,33 @@ export function heaterDead(
  * au point de `heaterDead`. Le compteur d'énergie n'a pas bougé depuis une mesure vieille d'au
  * moins **2 h**, et la **sonde du milieu** est à 10 °C ou plus sous la consigne **à cette mesure
  * (avec la consigne de l'époque) et encore maintenant**. Rejoué sur le journal du 7/11 au 23/12 :
- * cinq épisodes, aucun à tort, dont deux juste après une coupure de courant (8-9/12, et le 22/12,
+ * cinq épisodes : trois sous 30 °C (déjà `heaterDead`), l'essai à 60 °C du 14/12 (consigne
+ * disputée par l'automation, cas propre à l'essai) et des épisodes juste après une coupure de courant (8-9/12, et le 22/12,
  * tableau coupé pour poser le Shelly : 16 h sans chauffe, eau de 44 à 34 °C). Un passage en
  * `manualEcoInactive` l'a débloqué le 23/12.
  *
  * Jamais sur la sonde du bas seule (elle descend à chaque tirage), jamais pendant ou depuis une
  * Absence (le thermo ne chauffe pas, c'est voulu). `false` **seulement si le compteur d'énergie
  * avance** ; `null` = on ne sait pas (données absentes, mesure trop récente, sonde du milieu
- * aberrante, eau proche de la consigne). Tolérance : celle de `heaterDead`, 10 Wh par heure.
+ * aberrante, eau proche de la consigne, ou compteur d'heures de la PAC ou de l'appoint qui a avancé :
+ * le compteur d'énergie est un capteur à part, qui peut se figer seul côté cloud). Tolérance : celle
+ * de `heaterDead`, 10 Wh par heure.
  */
 export const HEATER_IDLE = { afterMs: 2 * 60 * 60 * 1000, gapC: 10 } as const;
 
 export function heaterIdle(
-  status: Pick<CozytouchWaterHeaterStatus, "energyConsumption" | "middleTemperature" | "targetTemperature" | "absenceActive">,
-  earlier: { at: string; energy?: number; middle?: number; target?: number } | null,
+  status: Pick<
+    CozytouchWaterHeaterStatus,
+    "energyConsumption" | "middleTemperature" | "targetTemperature" | "absenceActive" | "heatPumpHours" | "electricHours"
+  >,
+  earlier: {
+    at: string;
+    energy?: number;
+    middle?: number;
+    target?: number;
+    heatPumpHours?: number;
+    electricHours?: number;
+  } | null,
   now: Date,
   absenceSince: boolean,
 ): boolean | null {
@@ -661,6 +674,8 @@ export function heaterIdle(
   const toleranceWh = (HEATER_DEAD.toleranceWhPerHour * elapsedMs) / 3_600_000;
   if (status.energyConsumption - earlier.energy > toleranceWh) return false;
   if (status.absenceActive || absenceSince) return null;
+  const ran = (a?: number, b?: number) => a != null && b != null && a > b;
+  if (ran(status.heatPumpHours, earlier.heatPumpHours) || ran(status.electricHours, earlier.electricHours)) return null;
   const middleNow = plausibleMiddle(status);
   const middleBefore = plausibleMiddle({ middleTemperature: earlier.middle });
   if (middleNow === undefined || middleBefore === undefined) return null;

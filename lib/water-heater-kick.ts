@@ -12,7 +12,9 @@ import type { PlannedBoost } from "./water-heater-planned";
  * à 10 °C ou plus sous la consigne, typiquement après une coupure de courant) est confirmé sur deux
  * passages, des voyageurs sont là, et l'on est **hors de la fenêtre du
  * soir** (`RISK_WINDOW`, 21 h 23 - 1 h 23 : sans mesure, on ne relance pas l'appoint au moment où la
- * maison tire le plus).
+ * maison tire le plus), **ni dans l'heure qui la précède** : le pas suivant y tomberait. Si le
+ * pas `mode` tombe quand même dans la fenêtre, la relance s'arrête là (`interrompu`), sans
+ * marche forcée.
  *
  * **Comment, un passage à la fois (15 min) :**
  * 1. `mode` : le thermo passe en `manualEcoInactive` ; notification de priorité 4 ;
@@ -25,9 +27,9 @@ import type { PlannedBoost } from "./water-heater-planned";
  * 3. si le compteur n'a toujours pas bougé 30 min après la marche forcée : notification de
  *    priorité 5, et l'on s'arrête là.
  *
- * **Une relance au plus toutes les 12 h**, et seulement après une relance réussie (sans quoi un
- * thermo qui rechute repartirait toutes les 2 h 30). Après un échec, plus rien tant que l'état est
- * gardé (48 h) : c'est à l'hôte d'intervenir.
+ * **Thermo bloqué : une relance au plus toutes les 12 h** (sans quoi un thermo qui rechute
+ * repartirait toutes les 2 h 30). Une eau sous 30 °C (`dead`) relance sans attendre, comme avant.
+ * Après un échec, plus rien tant que l'état est gardé (48 h) : c'est à l'hôte d'intervenir.
  */
 export interface HeaterKick {
   startedAt: string;
@@ -35,7 +37,8 @@ export interface HeaterKick {
   /** Compteur d'énergie du thermo au début de la relance (Wh). */
   energyAtStart: number;
   boostAt?: string;
-  outcome?: "repris" | "échec";
+  /** `interrompu` : pas de marche forcée, la fenêtre du soir commençait. */
+  outcome?: "repris" | "échec" | "interrompu";
   endedAt?: string;
 }
 
@@ -57,7 +60,8 @@ export type KickDecision =
   | { action: "start"; kick: HeaterKick }
   | { action: "boost"; kick: HeaterKick; boost: PlannedBoost }
   | { action: "recovered"; kick: HeaterKick }
-  | { action: "failed"; kick: HeaterKick };
+  | { action: "failed"; kick: HeaterKick }
+  | { action: "interrupted"; kick: HeaterKick };
 
 /** Relance en cours (mode ou marche forcée) : le contrôle n'en signale ni le mode ni le boost. */
 export function kickInProgress(k: HeaterKick | null): boolean {
@@ -75,8 +79,10 @@ function minutesToWindow(minuteOfDay: number): number {
 
 export function kickDecision(input: {
   current: HeaterKick | null;
-  /** `dead` ou `idle` vrai à ce passage et déjà confirmé (alerte `water-heater-heating` ouverte). */
-  stuckConfirmed: boolean;
+  /** `dead` vrai à ce passage et déjà confirmé (alerte `water-heater-heating` ouverte). */
+  deadConfirmed: boolean;
+  /** `idle` (thermo bloqué) vrai à ce passage et déjà confirmé. */
+  idleConfirmed: boolean;
   /** Consigne du thermo (°C) : la marche forcée s'arrête 5 °C en dessous. */
   target: number;
   guests: number;
@@ -90,6 +96,10 @@ export function kickDecision(input: {
 
   if (k && k.step === "mode") {
     if (advanced(k, input.energy)) return { action: "recovered", kick: { ...k, step: "done", outcome: "repris", endedAt: at } };
+    // Fenêtre du soir commencée : pas de marche forcée (elle tournerait 15 min dans la fenêtre).
+    if (inRiskWindow(input.minuteOfDay)) {
+      return { action: "interrupted", kick: { ...k, step: "done", outcome: "interrompu", endedAt: at } };
+    }
     const until = Math.min(
       now.getTime() + KICK.boostMaxMs,
       now.getTime() + minutesToWindow(input.minuteOfDay) * 60_000,
@@ -116,8 +126,11 @@ export function kickDecision(input: {
 
   // Après un échec, l'hôte reprend la main ; après une reprise, 12 h avant la suivante.
   if (k && k.outcome === "échec") return { action: "none" };
-  if (k && now.getTime() - Date.parse(k.startedAt) < KICK.minGapMs) return { action: "none" };
-  if (!input.stuckConfirmed || input.guests <= 0 || input.energy === undefined) return { action: "none" };
-  if (inRiskWindow(input.minuteOfDay)) return { action: "none" };
+  if (!input.deadConfirmed && !input.idleConfirmed) return { action: "none" };
+  // 12 h entre deux relances pour un thermo bloqué ; une eau sous 30 °C relance sans attendre.
+  if (k && !input.deadConfirmed && now.getTime() - Date.parse(k.startedAt) < KICK.minGapMs) return { action: "none" };
+  if (input.guests <= 0 || input.energy === undefined) return { action: "none" };
+  // Ni dans la fenêtre du soir, ni dans l'heure qui la précède (le pas suivant y tomberait).
+  if (inRiskWindow(input.minuteOfDay) || minutesToWindow(input.minuteOfDay) < 60) return { action: "none" };
   return { action: "start", kick: { startedAt: at, step: "mode", energyAtStart: input.energy } };
 }

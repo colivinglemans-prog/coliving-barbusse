@@ -280,6 +280,36 @@ describe("water-heater-automation — relance automatique du thermo", () => {
     expect(h.setBoostMode).toHaveBeenCalledWith(true);
   });
 
+  it("recharge de l'après-midi en cours : arrêtée, la relance passe en manualEcoInactive", async () => {
+    // 15 h 08 : la recharge tourne (eau à 45 °C), puis le thermo bloqué est confirmé.
+    h.status = { ...h.status, middleTemperature: 45, bottomTemperature: 30, isHeating: false };
+    await run();
+    expect(h.planned).toMatchObject({ reason: "recharge" });
+    h.status = { ...h.status, boostActive: true };
+    h.idle = true;
+    h.open = new Set(["idle"]);
+    h.setDHWMode.mockClear();
+    h.setBoostMode.mockClear();
+    vi.setSystemTime(new Date(AFTERNOON.getTime() + 15 * 60_000));
+    await run();
+    expect(h.planned).toMatchObject({ reason: "recharge", endReason: "relance du thermo" });
+    expect(h.setDHWMode).toHaveBeenCalledWith("manualEcoInactive");
+    expect(h.setBoostMode).toHaveBeenCalledWith(false);
+    expect(h.alerts.at(-1)).toEqual({ subject: "Ballon bloqué : relance automatique", priority: 4 });
+  });
+
+  it("thermo bloqué à null avec l'alerte ouverte, ou marche forcée à la main : pas de relance", async () => {
+    vi.setSystemTime(MORNING);
+    h.idle = null;
+    h.open = new Set(["idle"]);
+    await run();
+    expect(h.kick).toBeNull();
+    h.idle = true;
+    h.status = { ...h.status, middleTemperature: 35, bottomTemperature: 30, boostActive: true };
+    await run();
+    expect(h.kick).toBeNull();
+  });
+
   it("thermo bloqué pas encore confirmé, ou sans voyageurs : pas de relance", async () => {
     vi.setSystemTime(MORNING);
     h.idle = true;

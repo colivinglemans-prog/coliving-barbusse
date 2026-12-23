@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { HEATER_IDLE, heaterIdle } from "@/lib/cozytouch";
 import { heatingFindings } from "@/lib/water-heater-heating";
+import { nextAlertState, type AlertState } from "@sejour/socle/lib/alert-state";
 import { arrivalWithinHours, nextDay } from "@/lib/bookings";
 
 const E = 3_102_453;
@@ -46,6 +47,18 @@ describe("heaterIdle — thermo bloqué", () => {
     expect(heaterIdle(stuck, { ...before, middle: undefined }, NOW, false)).toBeNull();
   });
 
+  it("compteur d'heures de la PAC ou de l'appoint qui avance (compteur d'énergie figé côté cloud) → on ne sait pas", () => {
+    const h = { ...stuck, heatPumpHours: 1840, electricHours: 1342 };
+    const b = { ...before, heatPumpHours: 1840, electricHours: 1342 };
+    expect(heaterIdle(h, b, NOW, false)).toBe(true);
+    expect(heaterIdle({ ...h, heatPumpHours: 1841 }, b, NOW, false)).toBeNull();
+    expect(heaterIdle({ ...h, electricHours: 1343 }, b, NOW, false)).toBeNull();
+  });
+
+  it("vieux relevé de 16 h (trou de journal pendant une coupure) : toujours bloqué", () => {
+    expect(heaterIdle(stuck, { ...before, at: "2026-12-22T05:23:00Z" }, NOW, false)).toBe(true);
+  });
+
   it("Absence en cours ou depuis le vieux relevé → on ne sait pas", () => {
     expect(heaterIdle({ ...stuck, absenceActive: true }, before, NOW, false)).toBeNull();
     expect(heaterIdle(stuck, before, NOW, true)).toBeNull();
@@ -69,9 +82,40 @@ describe("constat « thermo bloqué »", () => {
     expect(heatingFindings({ ...base, idle: true, guests: 0 })).toMatchObject([{ id: "idle", priority: 3 }]);
   });
 
-  it("pas en plus de « thermo arrêté »", () => {
-    const f = heatingFindings({ ...base, dead: true, idle: true, guests: 12 });
-    expect(f.map((x) => x.id)).toEqual(["dead"]);
+  it("pas en plus de « thermo arrêté » déjà confirmé ; gardé tant qu'il ne l'est pas", () => {
+    const confirmed = heatingFindings({ ...base, dead: true, idle: true, guests: 12, open: new Set(["idle", "dead"]) });
+    expect(confirmed.map((x) => x.id)).toEqual(["dead"]);
+    const pending = heatingFindings({ ...base, dead: true, idle: true, guests: 12, open: new Set(["idle"]) });
+    expect(pending.map((x) => x.id)).toEqual(["dead", "idle"]);
+  });
+
+  it("relais thermo bloqué → thermo arrêté : jamais de faux « retour à la normale »", () => {
+    let state: AlertState | null = null;
+    const actions: string[] = [];
+    let t = Date.parse("2026-12-22T21:23:00Z");
+    const passes = [
+      { dead: null, idle: true },
+      { dead: null, idle: true }, // confirmé
+      { dead: true, idle: true }, // l'eau passe sous 30 °C
+      { dead: true, idle: true },
+      { dead: true, idle: true },
+    ];
+    for (const p of passes) {
+      const open = new Set(state && state.open ? Object.keys(state.failing) : []);
+      const f = heatingFindings({ ...base, ...p, guests: 12, open, water: 29 });
+      const inputs = f.map((x) => ({ id: x.id, status: "fail" as const, severity: "blocking" as const, gravity: x.priority }));
+      const tr = nextAlertState(state, inputs, new Date(t), { confirmAfter: 2 });
+      actions.push(tr.action);
+      state = tr.state;
+      t += 15 * 60_000;
+    }
+    expect(actions).not.toContain("recover");
+    expect(Object.keys(state?.failing ?? {})).toContain("dead");
+  });
+
+  it("thermo arrêté maison vide avec une arrivée dans les 48 h : 4, pas moins que le thermo bloqué", () => {
+    expect(heatingFindings({ ...base, dead: true, guests: 0, arrivalSoon: true })).toMatchObject([{ id: "dead", priority: 4 }]);
+    expect(heatingFindings({ ...base, dead: true, guests: 0 })).toMatchObject([{ id: "dead", priority: 3 }]);
   });
 
   it("on ne sait pas : reconduit s'il est ouvert, omis sinon ; compteur qui avance : omis", () => {

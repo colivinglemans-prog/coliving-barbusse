@@ -52,16 +52,19 @@ export function heatingFindings(i: HeatingInput): TrackedAlert[] {
   if (keep("dead", i.dead)) {
     out.push({
       id: "dead",
-      priority: i.guests > 0 ? 5 : 3,
+      // Arrivée dans les 48 h : jamais moins grave que le thermo bloqué qu'il remplace.
+      priority: i.guests > 0 ? 5 : i.arrivalSoon ? 4 : 3,
       line: `Le thermo ne chauffe plus du tout : eau à ${water}°C, aucune consommation depuis plus d'une heure, ${i.guests} voyageur(s) dans la maison. Lancer la marche forcée (dashboard ou appli Cozytouch) et regarder l'écran du ballon (code d'erreur ?).`,
     });
   }
-  // Thermo bloqué : pas en plus de « thermo arrêté », qui dit déjà plus grave.
-  if (keep("idle", i.idle ?? null) && !out.some((f) => f.id === "dead")) {
+  // Thermo bloqué : pas en plus de « thermo arrêté » **déjà confirmé**, qui dit plus grave. Tant que
+  // `dead` attend sa confirmation, `idle` reste : sinon l'alerte se fermerait (« retour à la
+  // normale ») au passage où l'eau tombe sous 30 °C (relecture Fable du 23/12).
+  if (keep("idle", i.idle ?? null) && !(i.open.has("dead") && out.some((f) => f.id === "dead"))) {
     out.push({
       id: "idle",
       priority: i.guests > 0 || i.arrivalSoon ? 4 : 3,
-      line: `Le thermo ne lance plus de chauffe : eau à ${water}°C pour une consigne de ${i.target}°C, aucune consommation depuis plus de deux heures (${i.guests > 0 ? `${i.guests} voyageur(s)` : i.arrivalSoon ? "arrivée dans les 48 h" : "maison vide"}). Souvent après une coupure de courant ; le 300 L compense en attendant. Avec des voyageurs, la relance automatique s'en charge hors soirée ; sinon, le passer en Performance (dashboard ou appli Cozytouch) : le 23/12, cela a suffi.`,
+      line: `Le thermo ne lance plus de chauffe : eau à ${water}°C pour une consigne de ${i.target}°C, aucune consommation depuis plus de deux heures (${i.guests > 0 ? `${i.guests} voyageur(s)` : i.arrivalSoon ? "arrivée dans les 48 h" : "maison vide"}). Souvent après une coupure de courant ; le 300 L prend le relais s'il est alimenté. Avec des voyageurs, une relance automatique est tentée hors soirée (une toutes les 12 h au plus). Sinon, ou si l'alerte revient : lancer la marche forcée (dashboard ou appli Cozytouch).`,
     });
   }
   if (keep("pac-stalled", i.stalled)) {

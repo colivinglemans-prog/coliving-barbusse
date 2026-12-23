@@ -185,7 +185,8 @@ export async function GET(request: NextRequest) {
         ? { action: "none" }
         : kickDecision({
             current: kick,
-            stuckConfirmed: (dead === true && open.has("dead")) || (idle === true && open.has("idle")),
+            deadConfirmed: dead === true && open.has("dead"),
+            idleConfirmed: idle === true && open.has("idle"),
             target: status.targetTemperature,
             guests,
             minuteOfDay,
@@ -201,8 +202,14 @@ export async function GET(request: NextRequest) {
         kickNow = kickDec.kick;
         kickMode = true;
         journal.push("relance : mode manualEcoInactive");
+        // Une recharge de l'après-midi en cours figerait le mode : elle s'arrête, la relance passe.
+        if (plannedActive(plannedNow) && plannedNow.reason === "recharge") {
+          plannedNow = { ...plannedNow, endedAt: now.toISOString(), endReason: "relance du thermo" };
+          await savePlannedBoost(plannedNow);
+          journal.push("recharge arrêtée (relance du thermo)");
+        }
         await sendWaterHeaterAlert(
-          "Ballon arrêté : relance automatique",
+          dead === true ? "Ballon arrêté : relance automatique" : "Ballon bloqué : relance automatique",
           `Eau à ${water ?? "?"} °C pour une consigne de ${status.targetTemperature} °C, compteur d'énergie figé, ${guests} personne(s). Passage en manualEcoInactive, retour en Éco au passage suivant, puis marche forcée s'il ne repart pas.`,
           4,
         ).catch((e) => console.error("[water-heater-automation] alerte relance:", e instanceof Error ? e.message : e));
@@ -214,6 +221,9 @@ export async function GET(request: NextRequest) {
       }
       // Enregistrée même si la marche forcée ne l'est pas : l'échec sera constaté dans 30 min.
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
+    } else if (kickDec.action === "interrupted") {
+      if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
+      journal.push("relance interrompue : soirée");
     } else if (kickDec.action === "recovered" || kickDec.action === "failed") {
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
       journal.push(kickDec.action === "recovered" ? "relance : thermo reparti" : "relance : échec");
@@ -317,7 +327,7 @@ export async function GET(request: NextRequest) {
               : "Ballon : PAC à l'arrêt",
       intro: `Constaté à deux passages de suite (${guests} personne(s)).`,
       recoveredTitle: "Ballon : retour à la normale",
-      recoveredBody: "Plus aucun constat : le thermo consomme de nouveau, sa PAC tourne et il ne signale plus d'erreur.",
+      recoveredBody: "Plus aucun constat : le thermo consomme de nouveau et ne signale plus d'erreur. S'il rechute dans les 12 h, l'alerte reviendra sans nouvelle relance automatique.",
     }).catch((e) => console.error("[water-heater-automation] alerte chauffe:", e instanceof Error ? e.message : e));
 
     if (recharge.action === "start" && plannedNow === recharge.boost) journal.push("recharge de l'après-midi lancée");
