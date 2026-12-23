@@ -74,6 +74,8 @@ describe("heaterIdle — thermo bloqué", () => {
     expect(targetRaisedWithin([e(1, 60), e(4, 60), e(5, 50)], NOW, ms, 60)).toBe(false);
     expect(targetRaisedWithin([e(1, 50), e(2, 60)], NOW, ms, 50)).toBe(false); // baisse : rien
     expect(targetRaisedWithin([], NOW, ms, 60)).toBe(false);
+    // Trou de journal : l'entrée d'avant date de 6 h, ce n'est pas une hausse récente.
+    expect(targetRaisedWithin([e(0.5, 60), e(6, 50)], NOW, ms, 60)).toBe(false);
   });
 
   it("Absence en cours ou depuis le vieux relevé → on ne sait pas", () => {

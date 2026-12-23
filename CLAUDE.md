@@ -101,7 +101,7 @@ app/
       heating-automation/  # Modes par zone (décalés), consignes ramenées, délestage (observation), alerte de coupure
       heating-reset/       # Reset modes + températures (0h,4h,8h,12h,16h,20h)
       heating-health/      # Check connectivité + alertes ntfy
-      water-heater-automation/ # 60 °C en séjour (dès J−1), 50 °C vide, jamais d'Absence à 12 kVA ; recharge de l'après-midi ; alertes thermo arrêté / PAC à l'arrêt / eau froide à 18 h ; relance ; boost manuel gardé
+      water-heater-automation/ # 60 °C en séjour (dès J−1), 50 °C vide, jamais d'Absence à 12 kVA ; recharge de l'après-midi ; alertes thermo arrêté / bloqué / PAC à l'arrêt / eau froide à 18 h ; relance ; boost manuel gardé
       water-heater-health/     # Absence manquante/non attendue, boost, mode, consigne, sonde → ntfy
       checkin-notifications/   # Première ouverture au clavier → ntfy
       nuki-sync/               # Horaire : codes du clavier ← réservations Beds24
@@ -1339,7 +1339,19 @@ Après la coupure du 8→9/12 (12 kVA dépassés). Fiche d'installation et de re
   (l'eau chaude qui entre dans le 300 L le fait peu démarrer) ; recharge de l'après-midi (eau < 50 °C,
   boost jusqu'à 55 °C, 14-18 h, 10-14 h le jour d'une arrivée, radiateurs estimés sous 6 kW,
   `barbusse:water-heater:planned-boost`) ; alerte eau < 40 °C à 18 h ; relance automatique d'un
-  thermo arrêté (`lib/water-heater-kick.ts`), jamais le soir.
+  thermo arrêté ou bloqué (`lib/water-heater-kick.ts`), jamais le soir ni dans l'heure d'avant.
+- **Thermo bloqué (23/12/2026)** : après une coupure de courant (8-9/12, 22/12 pour la pose du
+  Shelly), l'ÉGÉO reste en Éco sans plus chauffer ; un passage en `manualEcoInactive` le débloque.
+  `heaterIdle` (`lib/cozytouch.ts`) : compteur d'énergie figé 2 h, sonde du **milieu** ≥ 10 °C sous
+  la consigne il y a 2 h et maintenant ; null en Absence, si les compteurs d'heures PAC/appoint
+  avancent, et **4 h après une hausse de consigne** (préchauffe, `targetRaisedWithin`). Constat
+  `idle` : priorité 4 avec voyageurs ou arrivée dans les 48 h (`arrivalWithinHours`, réservations
+  lues jusqu'à après-demain), 3 sinon ; retiré quand `dead` est confirmé. Relance sur `idle` : une
+  toutes les 12 h (pas de délai pour `dead`), marche forcée jusqu'à consigne − 5 °C, **garde de
+  charge** `kickLoadStop` (radiateurs > 6 kW, ou Shelly > 32 A pour démarrer, la mesure comprenant
+  l'appoint de 8 A, et > 40 A une fois lancée → relance « interrompue », pas un échec, nouvel essai
+  1 h après, sans nouvelle notification ; ni recharge sur une maison trop chargée), une recharge de
+  l'après-midi en cours s'arrête quand la relance part.
 - **Journal et carte (lot 1.5)** : par jour de Paris, gardé 90 jours, `barbusse:power:day:<jour>`
   (maximum de la maison et son heure, minutes délestées, mesures reçues ; écrit par la seule route
   de réception) et `barbusse:power:events:<jour>` (`RPUSH` : 300 L coupé/rendu par la route,

@@ -193,7 +193,10 @@ export async function GET(request: NextRequest) {
     const radiators = freshLoad(await readHeatingLoad(), now);
     const reading = await readLatestReading();
     const houseA = reading && now.getTime() - Date.parse(reading.at) < READING_FRESH_MS ? reading.a : null;
-    const loadStop = kickLoadStop(radiators ? radiators.totalW : null, houseA);
+    const radiatorsW = radiators ? radiators.totalW : null;
+    // Pour démarrer, place pour l'appoint (32 A) ; une fois lancée, 40 A (`kickLoadStop`).
+    const loadStart = kickLoadStop(radiatorsW, houseA, "start");
+    const loadStop = kickLoadStop(radiatorsW, houseA, "run");
     let kickDec: KickDecision =
       kick === undefined || manualBoost
         ? { action: "none" }
@@ -209,9 +212,13 @@ export async function GET(request: NextRequest) {
           });
     // Garde de charge (décision du 23/12) : pas de relance qui finirait en marche forcée sur une
     // maison chargée ; au pas de la marche forcée, la relance s'arrête là.
-    if (loadStop && kickDec.action === "start") kickDec = { action: "none" };
-    if (loadStop && kickDec.action === "boost") {
-      kickDec = { action: "interrupted", kick: { ...kickDec.kick, step: "done", outcome: "interrompu", endedAt: now.toISOString() } };
+    // Départ retenu : dans la réponse seulement (un journal toutes les 15 min serait du bruit).
+    const kickHeldBy = loadStart && kickDec.action === "start" ? loadStart : null;
+    if (kickHeldBy) kickDec = { action: "none" };
+    let interruptedBy = kickDec.action === "interrupted" ? "soirée" : null;
+    if (loadStart && kickDec.action === "boost" && kick) {
+      kickDec = { action: "interrupted", kick: { ...kick, step: "done", outcome: "interrompu", endedAt: now.toISOString() } };
+      interruptedBy = loadStart;
     }
     let kickNow: HeaterKick | null = kick ?? null;
     let plannedNow: PlannedBoost | null = planned;
@@ -228,11 +235,14 @@ export async function GET(request: NextRequest) {
           await savePlannedBoost(plannedNow);
           journal.push("recharge arrêtée (relance du thermo)");
         }
-        await sendWaterHeaterAlert(
-          dead === true ? "Ballon arrêté : relance automatique" : "Ballon bloqué : relance automatique",
-          `Eau à ${water ?? "?"} °C pour une consigne de ${status.targetTemperature} °C, compteur d'énergie figé, ${guests} personne(s). Passage en manualEcoInactive, retour en Éco au passage suivant, puis marche forcée s'il ne repart pas.`,
-          4,
-        ).catch((e) => console.error("[water-heater-automation] alerte relance:", e instanceof Error ? e.message : e));
+        // Nouvel essai après une interruption : déjà annoncé, journal seulement.
+        if (kick?.outcome !== "interrompu") {
+          await sendWaterHeaterAlert(
+            dead === true ? "Ballon arrêté : relance automatique" : "Ballon bloqué : relance automatique",
+            `Eau à ${water ?? "?"} °C pour une consigne de ${status.targetTemperature} °C, compteur d'énergie figé, ${guests} personne(s). Passage en manualEcoInactive, retour en Éco au passage suivant, puis marche forcée s'il ne repart pas et si la maison n'est pas trop chargée.`,
+            4,
+          ).catch((e) => console.error("[water-heater-automation] alerte relance:", e instanceof Error ? e.message : e));
+        }
       }
     } else if (kickDec.action === "boost") {
       if (await savePlannedBoost(kickDec.boost)) {
@@ -243,7 +253,7 @@ export async function GET(request: NextRequest) {
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
     } else if (kickDec.action === "interrupted") {
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
-      journal.push(`relance interrompue : ${loadStop ?? "soirée"}`);
+      journal.push(`relance interrompue : ${interruptedBy ?? "soirée"}`);
     } else if (kickDec.action === "recovered" || kickDec.action === "failed") {
       if (await saveHeaterKick(kickDec.kick)) kickNow = kickDec.kick;
       journal.push(kickDec.action === "recovered" ? "relance : thermo reparti" : "relance : échec");
@@ -259,12 +269,14 @@ export async function GET(request: NextRequest) {
     // Marche forcée de la relance : arrêtée à la consigne − 5 °C, à son échéance, sans voyageurs,
     // ou sur une maison chargée (la relance est alors interrompue, pas un échec).
     if (plannedActive(plannedNow) && plannedNow.reason === "kick" && kickDec.action !== "boost") {
-      const stop = plannedStopReason(plannedNow, water, guests, now) ?? loadStop;
+      const ownStop = plannedStopReason(plannedNow, water, guests, now);
+      const byLoad = ownStop === null && loadStop !== null;
+      const stop = ownStop ?? loadStop;
       if (stop) {
         plannedNow = { ...plannedNow, endedAt: now.toISOString(), endReason: stop };
         await savePlannedBoost(plannedNow);
         journal.push(`marche forcée de la relance arrêtée (${stop})`);
-        if (stop === loadStop && kickNow && kickNow.step === "boost") {
+        if (byLoad && kickNow && kickNow.step === "boost") {
           const interrupted: HeaterKick = { ...kickNow, step: "done", outcome: "interrompu", endedAt: now.toISOString() };
           if (await saveHeaterKick(interrupted)) kickNow = interrupted;
         }
@@ -285,7 +297,8 @@ export async function GET(request: NextRequest) {
           radiatorsW: radiators ? radiators.totalW : null,
           now,
         });
-    if (recharge.action === "start") {
+    // Maison trop chargée pour la relance (Shelly) : pas de recharge non plus.
+    if (recharge.action === "start" && !loadStart) {
       // Non enregistrée (Redis) : pas lancée, faute de pouvoir l'arrêter proprement.
       if (await savePlannedBoost(recharge.boost)) plannedNow = recharge.boost;
     } else if (recharge.action === "stop" && plannedNow) {
@@ -414,6 +427,7 @@ export async function GET(request: NextRequest) {
       heaterIdle: idle,
       manualBoost,
       kick: kickNow,
+      kickHeldBy,
       recharge: recharge.action,
       plannedBoost: plannedNow,
       middleTemperature: status.middleTemperature,

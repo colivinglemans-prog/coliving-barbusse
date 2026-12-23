@@ -330,6 +330,53 @@ describe("water-heater-automation — relance automatique du thermo", () => {
     expect(h.alerts.map((a) => a.priority)).toEqual([4]);
   });
 
+  it("maison à 36 A : départ retenu (place pour l'appoint), raison dans la réponse", async () => {
+    deadThermo();
+    h.reading = { at: MORNING.toISOString(), a: 36, b: 0, c: 0, peakA: 36, shed: false };
+    const body = await run();
+    expect(h.kick).toBeNull();
+    expect(body.kickHeldBy).toBe("maison à 36 A");
+  });
+
+  it("interrompue puis nouvel essai 1 h après : une seule notification", async () => {
+    deadThermo();
+    await run();
+    h.status = { ...h.status, mode: "manualEcoInactive" };
+    h.radiatorsW = 7000;
+    later(15);
+    await run();
+    expect(h.kick).toMatchObject({ outcome: "interrompu" });
+    h.status = { ...h.status, mode: "manualEcoActive" };
+    h.radiatorsW = 3000;
+    later(30);
+    await run();
+    expect(h.kick).toMatchObject({ outcome: "interrompu" });
+    later(76);
+    await run();
+    expect(h.kick).toMatchObject({ step: "mode" });
+    expect(h.alerts.map((a) => a.priority)).toEqual([4]);
+  });
+
+  it("15 h, relance interrompue par le Shelly, eau sous 50 °C : pas de recharge, boost coupé", async () => {
+    h.status = { ...h.status, middleTemperature: 35, bottomTemperature: 30, isHeating: false };
+    h.idle = true;
+    h.open = new Set(["idle"]);
+    await run();
+    expect(h.kick).toMatchObject({ step: "mode" });
+    h.status = { ...h.status, mode: "manualEcoInactive" };
+    vi.setSystemTime(new Date(AFTERNOON.getTime() + 15 * 60_000));
+    await run();
+    expect(h.planned).toMatchObject({ reason: "kick" });
+    h.status = { ...h.status, boostActive: true };
+    h.reading = { at: new Date(AFTERNOON.getTime() + 30 * 60_000).toISOString(), a: 44, b: 0, c: 0, peakA: 44, shed: false };
+    vi.setSystemTime(new Date(AFTERNOON.getTime() + 30 * 60_000));
+    h.setBoostMode.mockClear();
+    await run();
+    expect(h.kick).toMatchObject({ outcome: "interrompu" });
+    expect(h.planned).toMatchObject({ reason: "kick", endReason: "maison à 44 A" });
+    expect(h.setBoostMode).toHaveBeenCalledWith(false);
+  });
+
   it("mesure du Shelly vieille de plus de 3 min : ignorée", async () => {
     deadThermo();
     h.reading = { at: new Date(MORNING.getTime() - 10 * 60_000).toISOString(), a: 50, b: 0, c: 0, peakA: 50, shed: false };

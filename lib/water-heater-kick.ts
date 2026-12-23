@@ -28,6 +28,9 @@ import { MEASURED_RULES } from "./power-reading";
  * 3. si le compteur n'a toujours pas bougé 30 min après la marche forcée : notification de
  *    priorité 5, et l'on s'arrête là.
  *
+ * **Garde de charge** (`kickLoadStop`) : radiateurs au-delà de 6 kW ou maison au-delà de 32 A au
+ * départ, 40 A une fois lancée → relance « interrompue » (pas un échec), nouvel essai 1 h après.
+ *
  * **Thermo bloqué : une relance au plus toutes les 12 h** (sans quoi un thermo qui rechute
  * repartirait toutes les 2 h 30). Une eau sous 30 °C (`dead`) relance sans attendre, comme avant.
  * Après un échec, plus rien tant que l'état est gardé (48 h) : c'est à l'hôte d'intervenir.
@@ -38,7 +41,10 @@ export interface HeaterKick {
   /** Compteur d'énergie du thermo au début de la relance (Wh). */
   energyAtStart: number;
   boostAt?: string;
-  /** `interrompu` : pas de marche forcée, la fenêtre du soir commençait. */
+  /**
+   * `interrompu` : pas de marche forcée, ou marche forcée arrêtée, parce que la fenêtre du soir
+   * commençait ou que la maison était chargée (`kickLoadStop`). Nouvel essai permis 1 h après.
+   */
   outcome?: "repris" | "échec" | "interrompu";
   endedAt?: string;
 }
@@ -52,6 +58,10 @@ export const KICK = {
   boostStopBelowTargetC: 5,
   /** Délai minimal entre deux relances (depuis le début de la précédente). */
   minGapMs: 12 * 60 * 60 * 1000,
+  /** Délai avant un nouvel essai après une relance interrompue (thermo bloqué comme arrêté). */
+  retryAfterInterruptMs: 60 * 60 * 1000,
+  /** Courant de l'appoint de 1 800 W, réservé sous le seuil de 40 A pour démarrer. */
+  appointA: 8,
   boostMaxMs: 3 * 60 * 60 * 1000,
 } as const;
 
@@ -68,13 +78,18 @@ export type KickDecision =
  * **Garde de charge de la relance** (décision de l'hôte du 23/12/2026) : la marche forcée de
  * relance (appoint de 1 800 W, jusqu'à 3 h) ne part pas, ou s'arrête, si les radiateurs sont
  * estimés au-delà de 6 kW (le seuil de la recharge de l'après-midi) ou si le Shelly mesure plus de
- * 40 A sur la maison (le seuil de retour à la normale du délestage). Une charge inconnue n'arrête
- * rien : la relance sert l'eau chaude des voyageurs, le Shelly déleste le 300 L à 45 A.
+ * 40 A sur la maison (le seuil de retour à la normale du délestage). La mesure de la maison comprend
+ * le thermo : pour **démarrer** (`start` : départ de la relance ou de sa marche forcée), il faut
+ * donc de la place pour l'appoint (8 A), soit 32 A au plus ; une fois **lancée** (`run`), elle
+ * s'arrête au-delà de 40 A. Sans cela, elle se coupait elle-même au passage suivant (relecture
+ * Fable du 23/12). Une charge inconnue n'arrête rien : la relance sert l'eau chaude des voyageurs,
+ * le Shelly déleste le 300 L à 45 A.
  * `null` = rien n'empêche la marche forcée ; sinon la raison, pour le journal.
  */
-export function kickLoadStop(radiatorsW: number | null, houseA: number | null): string | null {
+export function kickLoadStop(radiatorsW: number | null, houseA: number | null, phase: "start" | "run"): string | null {
   if (radiatorsW !== null && radiatorsW > RECHARGE.maxRadiatorsW) return `radiateurs à ${radiatorsW} W`;
-  if (houseA !== null && houseA > MEASURED_RULES.stayA) return `maison à ${houseA} A`;
+  const maxA = phase === "start" ? MEASURED_RULES.stayA - KICK.appointA : MEASURED_RULES.stayA;
+  if (houseA !== null && houseA > maxA) return `maison à ${houseA} A`;
   return null;
 }
 
@@ -143,7 +158,12 @@ export function kickDecision(input: {
   if (k && k.outcome === "échec") return { action: "none" };
   if (!input.deadConfirmed && !input.idleConfirmed) return { action: "none" };
   // 12 h entre deux relances pour un thermo bloqué ; une eau sous 30 °C relance sans attendre.
-  if (k && !input.deadConfirmed && now.getTime() - Date.parse(k.startedAt) < KICK.minGapMs) return { action: "none" };
+  if (k && k.outcome === "interrompu") {
+    // Interrompue (soirée, charge) : nouvel essai 1 h après, sans boucler toutes les 30 min.
+    if (now.getTime() - Date.parse(k.endedAt ?? k.startedAt) < KICK.retryAfterInterruptMs) return { action: "none" };
+  } else if (k && !input.deadConfirmed && now.getTime() - Date.parse(k.startedAt) < KICK.minGapMs) {
+    return { action: "none" };
+  }
   if (input.guests <= 0 || input.energy === undefined) return { action: "none" };
   // Ni dans la fenêtre du soir, ni dans l'heure qui la précède (le pas suivant y tomberait).
   if (inRiskWindow(input.minuteOfDay) || minutesToWindow(input.minuteOfDay) < 60) return { action: "none" };

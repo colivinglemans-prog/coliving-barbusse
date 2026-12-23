@@ -64,7 +64,7 @@ export function heatingFindings(i: HeatingInput): TrackedAlert[] {
     out.push({
       id: "idle",
       priority: i.guests > 0 || i.arrivalSoon ? 4 : 3,
-      line: `Le thermo ne lance plus de chauffe : eau à ${water}°C pour une consigne de ${i.target}°C, aucune consommation depuis plus de deux heures (${i.guests > 0 ? `${i.guests} voyageur(s)` : i.arrivalSoon ? "arrivée dans les 48 h" : "maison vide"}). Souvent après une coupure de courant ; le 300 L prend le relais s'il est alimenté. Avec des voyageurs, une relance automatique est tentée hors soirée (une toutes les 12 h au plus). Sinon, ou si l'alerte revient : lancer la marche forcée (dashboard ou appli Cozytouch).`,
+      line: `Le thermo ne lance plus de chauffe : eau à ${water}°C pour une consigne de ${i.target}°C, aucune consommation depuis plus de deux heures (${i.guests > 0 ? `${i.guests} voyageur(s)` : i.arrivalSoon ? "arrivée dans les 48 h" : "maison vide"}). Souvent après une coupure de courant ; le 300 L prend le relais s'il est alimenté. Avec des voyageurs, une relance automatique est tentée hors soirée si la maison n'est pas trop chargée (une toutes les 12 h au plus). Sinon, ou si l'alerte revient : lancer la marche forcée (dashboard ou appli Cozytouch).`,
     });
   }
   if (keep("pac-stalled", i.stalled)) {

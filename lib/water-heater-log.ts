@@ -121,8 +121,11 @@ export function targetRaisedWithin(
   current: number,
 ): boolean {
   for (const e of entries) {
+    const age = now.getTime() - new Date(e.at).getTime();
+    // Au-delà de la période plus une heure et quart : un trou de journal, pas « la dernière d'avant ».
+    if (age >= ms + 75 * 60_000) return false;
     if (e.target < current) return true;
-    if (now.getTime() - new Date(e.at).getTime() >= ms) return false;
+    if (age >= ms) return false;
   }
   return false;
 }

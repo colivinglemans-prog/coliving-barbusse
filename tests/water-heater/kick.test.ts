@@ -63,11 +63,22 @@ describe("kickDecision — départ", () => {
 });
 
 describe("kickLoadStop — garde de charge de la marche forcée", () => {
-  it("radiateurs au-delà de 6 kW ou maison au-delà de 40 A : arrêt ; inconnu : rien", () => {
-    expect(kickLoadStop(6000, 40)).toBeNull();
-    expect(kickLoadStop(6001, null)).toBe("radiateurs à 6001 W");
-    expect(kickLoadStop(null, 40.5)).toBe("maison à 40.5 A");
-    expect(kickLoadStop(null, null)).toBeNull();
+  it("radiateurs au-delà de 6 kW ; maison au-delà de 32 A pour démarrer, 40 A une fois lancée ; inconnu : rien", () => {
+    expect(kickLoadStop(6000, 32, "start")).toBeNull();
+    expect(kickLoadStop(6001, null, "run")).toBe("radiateurs à 6001 W");
+    expect(kickLoadStop(null, 36, "start")).toBe("maison à 36 A");
+    expect(kickLoadStop(null, 36, "run")).toBeNull();
+    expect(kickLoadStop(null, 40.5, "run")).toBe("maison à 40.5 A");
+    expect(kickLoadStop(null, null, "start")).toBeNull();
+  });
+
+  it("relance interrompue : nouvel essai 1 h après, thermo arrêté comme bloqué", () => {
+    const at = (min: number) => new Date(NOW.getTime() + min * 60_000).toISOString();
+    const cut: HeaterKick = { ...mode, startedAt: at(-50), step: "done", outcome: "interrompu", endedAt: at(-30) };
+    expect(kickDecision({ ...base, current: cut }).action).toBe("none");
+    expect(kickDecision({ ...base, deadConfirmed: false, idleConfirmed: true, current: cut }).action).toBe("none");
+    expect(kickDecision({ ...base, current: cut, now: later(31) }).action).toBe("start");
+    expect(kickDecision({ ...base, deadConfirmed: false, idleConfirmed: true, current: cut, now: later(31) }).action).toBe("start");
   });
 });
 
