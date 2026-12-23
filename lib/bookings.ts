@@ -129,19 +129,6 @@ export function countGuests(
 }
 
 /**
- * Voyageurs pour le **thermo**, préchauffe comprise (plan de délestage, lot 1.1, décision de
- * l'hôte du 13/12/2026) : ceux de `countGuests`, plus ceux qui arrivent **demain**. Le thermo passe
- * ainsi à sa consigne de séjour (60 °C) la veille **dès 12 h** (depuis le 23/12 ; à l'heure
- * d'arrivée, 17 h, du 13 au 23/12), ou dès l'heure d'arrivée anticipée convenue si elle est plus
- * tôt, et non plus à 11 h le jour même : il couvre les arrivées anticipées.
- *
- * Réservé au thermo : le risque de dépassement (`lib/power-risk.ts`) et le chauffage comptent les
- * seuls voyageurs présents (`countGuests`). Les réservations doivent contenir les arrivées du
- * lendemain (`getBookingsAround`, pas `getActiveBookings`).
- */
-export const WATER_HEATER_PREHEAT_HOURS = 24;
-
-/**
  * Heure de départ de la préchauffe la veille de l'arrivée (décision de l'hôte du 23/12/2026) :
  * **12 h**, et non plus l'heure d'arrivée (17 h). La PAC prend l'air du garage : elle chauffe
  * mieux aux heures chaudes, et la montée de 50 à 60 °C se termine avant la soirée (fenêtre du soir
@@ -168,6 +155,17 @@ export function preheatOnlyGuests(
     .reduce((sum, b) => sum + (b.numAdult ?? 0) + (b.numChild ?? 0), 0);
 }
 
+/**
+ * Voyageurs pour le **thermo**, préchauffe comprise (plan de délestage, lot 1.1, décision de
+ * l'hôte du 13/12/2026) : ceux de `countGuests`, plus ceux qui arrivent **demain**. Le thermo passe
+ * ainsi à sa consigne de séjour (60 °C) la veille **dès 12 h** (depuis le 23/12 ; à l'heure
+ * d'arrivée, 17 h, du 13 au 23/12), ou dès l'heure d'arrivée anticipée convenue si elle est plus
+ * tôt, et non plus à 11 h le jour même : il couvre les arrivées anticipées.
+ *
+ * Réservé au thermo : le risque de dépassement (`lib/power-risk.ts`) et le chauffage comptent les
+ * seuls voyageurs présents (`countGuests`). Les réservations doivent contenir les arrivées du
+ * lendemain (`getBookingsAround`, pas `getActiveBookings`).
+ */
 export function waterHeaterGuests(
   bookings: readonly GuestCountStay[],
   today: string,

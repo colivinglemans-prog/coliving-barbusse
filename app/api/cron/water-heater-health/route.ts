@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 
     const now = new Date();
     const [bookings, status, boostSince, planned, kick] = await Promise.all([
-      // Mêmes voyageurs que l'automation, préchauffe de 24 h comprise (`waterHeaterGuests`).
+      // Mêmes voyageurs que l'automation, préchauffe dès 12 h la veille comprise (`waterHeaterGuests`).
       withStayHours(getBookingsAround(today, tomorrowParis())),
       getWaterHeaterStatus(),
       readBoostSince(),

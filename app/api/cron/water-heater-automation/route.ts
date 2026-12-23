@@ -66,7 +66,7 @@ import { READING_FRESH_MS } from "@/lib/power-reading";
 /**
  * Pilotage du ballon thermo, toutes les 15 min (cron-job.org).
  *
- * Éco 60 °C en séjour, dès 24 h avant l'arrivée (50 °C maison vide), jamais de boost automatique. **Absence aux heures de pic**
+ * Éco 60 °C en séjour, dès 12 h la veille de l'arrivée (50 °C maison vide), jamais de boost automatique. **Absence aux heures de pic**
  * (`PEAK_WINDOWS`, `lib/cozytouch.ts` : 4 h 38-7 h et 16 h 38-22 h) à 9 kVA seulement
  * (`PEAK_ABSENCE`) : plus d'Absence depuis le passage à 12 kVA (06/12/2026).
  *
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
     };
 
     const [bookings, status, log, connectivity] = await Promise.all([
-      // Arrivées jusqu'à après-demain : préchauffe 24 h avant l'arrivée (`waterHeaterGuests`, qui
+      // Arrivées jusqu'à après-demain : préchauffe dès 12 h la veille (`waterHeaterGuests`, qui
       // ne lit qu'aujourd'hui et demain) et gravité du thermo bloqué (arrivée dans les 48 h).
       withStayHours(getBookingsAround(today, nextDay(tomorrowParis()))),
       getWaterHeaterStatus(),
@@ -163,7 +163,8 @@ export async function GET(request: NextRequest) {
       await reportCronRun("water-heater-automation", "Automation de l'eau chaude", sendWaterHeaterAlert, null).catch(() => {});
       return NextResponse.json({ success: true, unreachable: true, connectivity, vacantCut, timestamp: now.toISOString() });
     }
-    const guests = waterHeaterGuests(bookings, today, tomorrowParis(), hour);
+    const tomorrow = tomorrowParis();
+    const guests = waterHeaterGuests(bookings, today, tomorrow, hour);
     const { profile, peak, ...settings } = getExpectedSettings(guests, hour, paris.getMinutes());
     const earlier = entryOlderThan(log, now, PAC_STALL.afterMs, "heatPumpHours");
     const [planned, kick] = await Promise.all([readPlannedBoost(), readHeaterKick()]);
@@ -294,7 +295,7 @@ export async function GET(request: NextRequest) {
     // 55 °C, 3 h au plus, 14 h-18 h (10 h-14 h le jour d'une arrivée), radiateurs estimés sous 6 kW.
     // Jamais pendant une relance. La veille d'une arrivée, les arrivants de demain ne comptent pas :
     // la préchauffe dès 12 h se fait par la PAC, pas par la résistance (décision du 23/12).
-    const rechargeGuests = guests - preheatOnlyGuests(bookings, tomorrowParis(), hour);
+    const rechargeGuests = guests - preheatOnlyGuests(bookings, tomorrow, hour);
     const recharge = manualBoost || kickInProgress(kickNow)
       ? ({ action: "none" } as const)
       : rechargeDecision({

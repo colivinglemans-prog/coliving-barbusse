@@ -72,6 +72,21 @@ describe("waterHeaterGuests — préchauffe du thermo la veille dès 12 h", () =
     expect(waterHeaterGuests(b, TODAY, TOMORROW, 9)).toBe(10);
   });
 
+  it("arrivée convenue demain à 14 h ou 20 h : comptée dès 12 h aujourd'hui (borne de 12 h)", () => {
+    for (const arrivalHour of [14, 20]) {
+      const b = [stay(TOMORROW, "2030-03-13", { arrivalHour })];
+      expect(waterHeaterGuests(b, TODAY, TOMORROW, 11)).toBe(0);
+      expect(waterHeaterGuests(b, TODAY, TOMORROW, 12)).toBe(10);
+    }
+  });
+
+  it("départ aujourd'hui à 11 h + arrivée demain : 4 jusqu'à 11 h, 0 à 11 h, 10 dès 12 h", () => {
+    const b = [stay("2030-03-08", TODAY, { numAdult: 4, numChild: 0 }), stay(TOMORROW, "2030-03-14")];
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 10)).toBe(4);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 11)).toBe(0);
+    expect(waterHeaterGuests(b, TODAY, TOMORROW, 12)).toBe(10);
+  });
+
   it("preheatOnlyGuests : les seuls arrivants de demain déjà comptés (exclus de la recharge)", () => {
     const b = [stay("2030-03-08", TOMORROW, { numAdult: 4, numChild: 0 }), stay(TOMORROW, "2030-03-14")];
     expect(preheatOnlyGuests(b, TOMORROW, 11)).toBe(0);

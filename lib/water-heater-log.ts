@@ -110,7 +110,7 @@ export function entryOlderThan(
 }
 
 /**
- * La consigne a monté depuis moins de `ms` (préchauffe 50 → 60 °C, 24 h avant une arrivée) : une
+ * La consigne a monté depuis moins de `ms` (préchauffe 50 → 60 °C, dès 12 h la veille d'une arrivée) : une
  * entrée de cette période, ou la dernière d'avant, avait une consigne plus basse que `current`.
  * La dernière d'avant compte, car le journal n'écrit qu'une entrée par heure quand rien ne change.
  */

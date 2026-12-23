@@ -178,6 +178,32 @@ describe("water-heater-automation — recharge de l'après-midi", () => {
     expect(h.setTargetTemperature).toHaveBeenCalledWith(60);
   });
 
+  it("enchaînement : voyageurs présents jusqu'à demain + arrivants de demain, eau à 45 °C : recharge lancée", async () => {
+    h.bookings = [
+      { arrival: "2030-01-13", departure: "2030-01-16", numAdult: 4, numChild: 0, status: "confirmed" },
+      { arrival: "2030-01-16", departure: "2030-01-18", numAdult: 12, numChild: 0, status: "confirmed" },
+    ];
+    const body = await run();
+    expect(body.guests).toBe(16);
+    expect(body.recharge).toBe("start");
+    expect(h.setBoostMode).toHaveBeenCalledWith(true);
+  });
+
+  it("recharge en cours, départ tardif à 16 h, arrivée demain : arrêtée faute de voyageurs présents", async () => {
+    h.bookings = [
+      { arrival: "2030-01-13", departure: "2030-01-15", departureHour: 16, numAdult: 4, numChild: 0, status: "confirmed" },
+      { arrival: "2030-01-16", departure: "2030-01-18", numAdult: 12, numChild: 0, status: "confirmed" },
+    ];
+    expect((await run()).recharge).toBe("start");
+    h.status = { ...h.status, boostActive: true, middleTemperature: 48 };
+    vi.setSystemTime(new Date(AFTERNOON.getTime() + 60 * 60_000));
+    const body = await run();
+    expect(body.guests).toBe(12);
+    expect(body.recharge).toBe("stop");
+    expect(h.planned).toMatchObject({ reason: "recharge", endReason: "plus de voyageurs" });
+    expect(h.setBoostMode).toHaveBeenLastCalledWith(false);
+  });
+
   it("radiateurs estimés à 7 kW : pas de recharge", async () => {
     h.radiatorsW = 7000;
     const body = await run();
