@@ -634,6 +634,42 @@ export function heaterDead(
 }
 
 /**
+ * **Thermo bloqué** (23/12/2026) : il ne lance plus de chauffe, alors que l'eau n'est pas froide
+ * au point de `heaterDead`. Le compteur d'énergie n'a pas bougé depuis une mesure vieille d'au
+ * moins **2 h**, et la **sonde du milieu** est à 10 °C ou plus sous la consigne **à cette mesure
+ * (avec la consigne de l'époque) et encore maintenant**. Rejoué sur le journal du 7/11 au 23/12 :
+ * cinq épisodes, aucun à tort, dont deux juste après une coupure de courant (8-9/12, et le 22/12,
+ * tableau coupé pour poser le Shelly : 16 h sans chauffe, eau de 44 à 34 °C). Un passage en
+ * `manualEcoInactive` l'a débloqué le 23/12.
+ *
+ * Jamais sur la sonde du bas seule (elle descend à chaque tirage), jamais pendant ou depuis une
+ * Absence (le thermo ne chauffe pas, c'est voulu). `false` **seulement si le compteur d'énergie
+ * avance** ; `null` = on ne sait pas (données absentes, mesure trop récente, sonde du milieu
+ * aberrante, eau proche de la consigne). Tolérance : celle de `heaterDead`, 10 Wh par heure.
+ */
+export const HEATER_IDLE = { afterMs: 2 * 60 * 60 * 1000, gapC: 10 } as const;
+
+export function heaterIdle(
+  status: Pick<CozytouchWaterHeaterStatus, "energyConsumption" | "middleTemperature" | "targetTemperature" | "absenceActive">,
+  earlier: { at: string; energy?: number; middle?: number; target?: number } | null,
+  now: Date,
+  absenceSince: boolean,
+): boolean | null {
+  if (!earlier || earlier.energy == null || status.energyConsumption == null) return null;
+  const elapsedMs = now.getTime() - new Date(earlier.at).getTime();
+  if (elapsedMs < HEATER_IDLE.afterMs) return null;
+  const toleranceWh = (HEATER_DEAD.toleranceWhPerHour * elapsedMs) / 3_600_000;
+  if (status.energyConsumption - earlier.energy > toleranceWh) return false;
+  if (status.absenceActive || absenceSince) return null;
+  const middleNow = plausibleMiddle(status);
+  const middleBefore = plausibleMiddle({ middleTemperature: earlier.middle });
+  if (middleNow === undefined || middleBefore === undefined) return null;
+  const coldBefore = middleBefore < (earlier.target ?? status.targetTemperature) - HEATER_IDLE.gapC;
+  const coldNow = middleNow < status.targetTemperature - HEATER_IDLE.gapC;
+  return coldBefore && coldNow ? true : null;
+}
+
+/**
  * Marche forcée lancée à la main (l'hôte, le 6/12/2026 à 8 h 53, sur l'alerte : c'est elle qui a
  * relancé le thermo). L'automation la laisse tourner, mode compris, tant que l'eau est sous
  * **40 °C** et pendant **3 h** au plus depuis qu'elle l'a vue ; ensuite, la règle « jamais de

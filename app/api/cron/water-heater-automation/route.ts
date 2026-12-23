@@ -7,16 +7,18 @@ import {
   getExpectedSettings,
   heatPumpStalled,
   heaterDead,
+  heaterIdle,
   waterTemperature,
   keepManualBoost,
   HEATER_DEAD,
+  HEATER_IDLE,
   PAC_STALL,
   setAbsenceMode,
   setDHWMode,
   setBoostMode,
   setTargetTemperature,
 } from "@/lib/cozytouch";
-import { getBookingsAround, waterHeaterGuests, guestsAround } from "@/lib/bookings";
+import { arrivalWithinHours, getBookingsAround, nextDay, waterHeaterGuests, guestsAround } from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { sendWaterHeaterAlert } from "@/lib/alerts";
 import { beat } from "@/lib/heartbeat";
@@ -64,7 +66,11 @@ import { kickDecision, kickInProgress, type HeaterKick, type KickDecision } from
  * compteur d'heures figé depuis 2 h). Et il laisse tourner une **marche forcée lancée à la main**
  * tant que l'eau est froide (`keepManualBoost`, 3 h au plus).
  *
- * Thermo arrêté confirmé, voyageurs là, hors de la fenêtre du soir : **relance automatique**
+ * Depuis le 23/12, aussi **thermo bloqué** (`heaterIdle` : compteur d'énergie figé depuis 2 h,
+ * eau du milieu à 10 °C ou plus sous la consigne, souvent après une coupure de courant ; gravité 4
+ * avec des voyageurs ou une arrivée dans les 48 h, 3 sinon).
+ *
+ * Thermo arrêté ou bloqué confirmé, voyageurs là, hors de la fenêtre du soir : **relance automatique**
  * (`lib/water-heater-kick.ts`, lot 1.3) — `manualEcoInactive`, retour en Éco, puis marche forcée
  * si le compteur d'énergie reste figé ; priorité 4 à la relance, 5 si elle échoue.
  *
@@ -102,8 +108,9 @@ export async function GET(request: NextRequest) {
     };
 
     const [bookings, status, log, connectivity] = await Promise.all([
-      // Arrivées du lendemain comprises : préchauffe 24 h avant l'arrivée (`waterHeaterGuests`).
-      withStayHours(getBookingsAround(today, tomorrowParis())),
+      // Arrivées jusqu'à après-demain : préchauffe 24 h avant l'arrivée (`waterHeaterGuests`, qui
+      // ne lit qu'aujourd'hui et demain) et gravité du thermo bloqué (arrivée dans les 48 h).
+      withStayHours(getBookingsAround(today, nextDay(tomorrowParis()))),
       getWaterHeaterStatus(),
       readWaterHeaterLog(24),
       getConnectivity().catch(() => null),
@@ -156,6 +163,9 @@ export async function GET(request: NextRequest) {
       ? null
       : heatPumpStalled(status, earlier, now, absenceSince(log, earlier?.at));
     const dead = heaterDead(status, entryOlderThan(log, now, HEATER_DEAD.afterMs, "energy"), now);
+    // Thermo bloqué (23/12) : compteur d'énergie figé 2 h, eau du milieu loin de la consigne.
+    const idleEarlier = entryOlderThan(log, now, HEATER_IDLE.afterMs, "energy");
+    const idle = heaterIdle(status, idleEarlier, now, absenceSince(log, idleEarlier?.at));
 
     // Marche forcée lancée à la main sur une eau froide : ni le boost ni le mode ne sont touchés.
     const boostSince = await trackBoostSince(status.boostActive, now, status.isAvailable);
@@ -166,7 +176,8 @@ export async function GET(request: NextRequest) {
     const minuteOfDay = hour * 60 + paris.getMinutes();
     const journal: string[] = [];
 
-    // Relance automatique (`lib/water-heater-kick.ts`) : `dead` vrai à ce passage et déjà confirmé.
+    // Relance automatique (`lib/water-heater-kick.ts`) : `dead` ou `idle` vrai à ce passage et déjà
+    // confirmé.
     // État Redis illisible (`undefined`) : pas de relance sans savoir où l'on en est.
     const open = await confirmedIds("water-heater-heating");
     const kickDec: KickDecision =
@@ -174,7 +185,8 @@ export async function GET(request: NextRequest) {
         ? { action: "none" }
         : kickDecision({
             current: kick,
-            deadConfirmed: dead === true && open.has("dead"),
+            stuckConfirmed: (dead === true && open.has("dead")) || (idle === true && open.has("idle")),
+            target: status.targetTemperature,
             guests,
             minuteOfDay,
             energy: status.energyConsumption,
@@ -191,7 +203,7 @@ export async function GET(request: NextRequest) {
         journal.push("relance : mode manualEcoInactive");
         await sendWaterHeaterAlert(
           "Ballon arrêté : relance automatique",
-          `Eau à ${water ?? "?"} °C, compteur d'énergie figé, ${guests} personne(s). Passage en manualEcoInactive, retour en Éco au passage suivant, puis marche forcée s'il ne repart pas.`,
+          `Eau à ${water ?? "?"} °C pour une consigne de ${status.targetTemperature} °C, compteur d'énergie figé, ${guests} personne(s). Passage en manualEcoInactive, retour en Éco au passage suivant, puis marche forcée s'il ne repart pas.`,
           4,
         ).catch((e) => console.error("[water-heater-automation] alerte relance:", e instanceof Error ? e.message : e));
       }
@@ -214,7 +226,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Marche forcée de la relance : arrêtée à 40 °C, à son échéance ou sans voyageurs.
+    // Marche forcée de la relance : arrêtée à la consigne − 5 °C, à son échéance ou sans voyageurs.
     if (plannedActive(plannedNow) && plannedNow.reason === "kick" && kickDec.action !== "boost") {
       const stop = plannedStopReason(plannedNow, water, guests, now);
       if (stop) {
@@ -283,6 +295,8 @@ export async function GET(request: NextRequest) {
     const findings = heatingFindings({
       dead,
       stalled,
+      idle,
+      arrivalSoon: arrivalWithinHours(bookings, now, 48),
       open,
       guests,
       water: waterTemperature(status),
@@ -296,12 +310,14 @@ export async function GET(request: NextRequest) {
       title: (c) =>
         c.some((x) => x.id === "dead")
           ? "Ballon arrêté : plus d'eau chaude"
-          : c.some((x) => x.id === "error")
-            ? "Ballon : code d'erreur"
-            : "Ballon : PAC à l'arrêt",
+          : c.some((x) => x.id === "idle")
+            ? "Ballon : thermo bloqué, il ne chauffe plus"
+            : c.some((x) => x.id === "error")
+              ? "Ballon : code d'erreur"
+              : "Ballon : PAC à l'arrêt",
       intro: `Constaté à deux passages de suite (${guests} personne(s)).`,
       recoveredTitle: "Ballon : retour à la normale",
-      recoveredBody: "Plus aucun constat : le compteur de la PAC avance de nouveau et le ballon ne signale plus d'erreur.",
+      recoveredBody: "Plus aucun constat : le thermo consomme de nouveau, sa PAC tourne et il ne signale plus d'erreur.",
     }).catch((e) => console.error("[water-heater-automation] alerte chauffe:", e instanceof Error ? e.message : e));
 
     if (recharge.action === "start" && plannedNow === recharge.boost) journal.push("recharge de l'après-midi lancée");
@@ -361,6 +377,7 @@ export async function GET(request: NextRequest) {
       vacantCut,
       heatPumpStalled: stalled,
       heaterDead: dead,
+      heaterIdle: idle,
       manualBoost,
       kick: kickNow,
       recharge: recharge.action,

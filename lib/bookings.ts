@@ -1,6 +1,6 @@
 import { getBookings, toBooking, type BookingQuery } from "./beds24";
 import { withArchive } from "./bookings-archive";
-import { todayParis, tomorrowParis } from "@sejour/socle/lib/time";
+import { parisInstant, todayParis, tomorrowParis } from "@sejour/socle/lib/time";
 import type { Booking } from "@sejour/socle/lib/booking";
 import type { Beds24Booking } from "./types";
 import { countsAsSold, isExcludedStatus } from "@sejour/socle/lib/booking-status";
@@ -181,6 +181,29 @@ export async function getBookingsAround(today: string, tomorrow: string): Promis
 /** Un séjour est en cours, du jour d'arrivée au jour de départ inclus (ménage compris). */
 export function stayInProgress(bookings: readonly Beds24Booking[], today: string): boolean {
   return bookings.some((b) => isSoldStay(b) && b.arrival <= today && b.departure >= today);
+}
+
+/**
+ * Une arrivée **dans les `hours` heures** (séjours vendus, heure d'arrivée convenue sinon 17 h) :
+ * gravité de l'alerte « thermo bloqué » maison vide (23/12/2026). Les réservations doivent
+ * contenir les arrivées jusqu'à après-demain (`getBookingsAround(today, dayAfter)`).
+ */
+export function arrivalWithinHours(
+  bookings: ReadonlyArray<Pick<Beds24Booking, "arrival" | "status"> & { arrivalHour?: number }>,
+  now: Date,
+  hours: number,
+): boolean {
+  return bookings.some((b) => {
+    if (!isSoldStay(b)) return false;
+    const ms = parisInstant(b.arrival, b.arrivalHour ?? STANDARD_HOURS.arrival).getTime() - now.getTime();
+    return ms >= 0 && ms <= hours * 3_600_000;
+  });
+}
+
+/** Le jour qui suit `date` (« YYYY-MM-DD »), sans fuseau : calcul de calendrier seulement. */
+export function nextDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
 /** Des voyageurs sont là, ou arrivent d'ici demain. */

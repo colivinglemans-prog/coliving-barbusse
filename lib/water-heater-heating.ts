@@ -22,6 +22,10 @@ export type Verdict = boolean | null;
 export interface HeatingInput {
   dead: Verdict;
   stalled: Verdict;
+  /** Thermo bloqué (`heaterIdle`) : compteur d'énergie figé 2 h, eau du milieu loin de la consigne. */
+  idle?: Verdict;
+  /** Une arrivée dans les 48 h (gravité du thermo bloqué, maison vide). */
+  arrivalSoon?: boolean;
   /** Constats déjà confirmés de l'alerte `water-heater-heating`. */
   open: ReadonlySet<string>;
   guests: number;
@@ -50,6 +54,14 @@ export function heatingFindings(i: HeatingInput): TrackedAlert[] {
       id: "dead",
       priority: i.guests > 0 ? 5 : 3,
       line: `Le thermo ne chauffe plus du tout : eau à ${water}°C, aucune consommation depuis plus d'une heure, ${i.guests} voyageur(s) dans la maison. Lancer la marche forcée (dashboard ou appli Cozytouch) et regarder l'écran du ballon (code d'erreur ?).`,
+    });
+  }
+  // Thermo bloqué : pas en plus de « thermo arrêté », qui dit déjà plus grave.
+  if (keep("idle", i.idle ?? null) && !out.some((f) => f.id === "dead")) {
+    out.push({
+      id: "idle",
+      priority: i.guests > 0 || i.arrivalSoon ? 4 : 3,
+      line: `Le thermo ne lance plus de chauffe : eau à ${water}°C pour une consigne de ${i.target}°C, aucune consommation depuis plus de deux heures (${i.guests > 0 ? `${i.guests} voyageur(s)` : i.arrivalSoon ? "arrivée dans les 48 h" : "maison vide"}). Souvent après une coupure de courant ; le 300 L compense en attendant. Avec des voyageurs, la relance automatique s'en charge hors soirée ; sinon, le passer en Performance (dashboard ou appli Cozytouch) : le 23/12, cela a suffi.`,
     });
   }
   if (keep("pac-stalled", i.stalled)) {

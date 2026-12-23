@@ -8,21 +8,26 @@ import type { PlannedBoost } from "./water-heater-planned";
  * sans Redis (`tests/water-heater/kick.test.ts`).
  *
  * **Quand :** le constat `dead` (`heaterDead` : eau sous 30 °C, compteur d'énergie figé depuis
- * 1 h) est confirmé sur deux passages, des voyageurs sont là, et l'on est **hors de la fenêtre du
+ * 1 h) **ou, depuis le 23/12/2026, `idle`** (`heaterIdle` : compteur figé depuis 2 h, eau du milieu
+ * à 10 °C ou plus sous la consigne, typiquement après une coupure de courant) est confirmé sur deux
+ * passages, des voyageurs sont là, et l'on est **hors de la fenêtre du
  * soir** (`RISK_WINDOW`, 21 h 23 - 1 h 23 : sans mesure, on ne relance pas l'appoint au moment où la
  * maison tire le plus).
  *
  * **Comment, un passage à la fois (15 min) :**
  * 1. `mode` : le thermo passe en `manualEcoInactive` ; notification de priorité 4 ;
  * 2. au passage suivant : si le compteur d'énergie a avancé, il est reparti et revient en Éco ;
- *    sinon, **marche forcée** (planifiée, motif `kick`), jusqu'à 40 °C, 3 h au plus et jamais
+ *    sinon, **marche forcée** (planifiée, motif `kick`), jusqu'à la consigne − 5 °C (et non plus
+ *    40 °C : sur une eau déjà à 48 °C, elle se serait arrêtée aussitôt et aurait conclu à un faux
+ *    échec), 3 h au plus et jamais
  *    au-delà du début de la fenêtre du soir. Comme toute marche forcée, le mode est alors figé
  *    (on ne sait pas si un changement de mode coupe le boost de l'ÉGÉO) : l'Éco revient à sa fin ;
  * 3. si le compteur n'a toujours pas bougé 30 min après la marche forcée : notification de
  *    priorité 5, et l'on s'arrête là.
  *
- * **Une relance par épisode :** une nouvelle relance n'est permise qu'après une relance réussie.
- * Après un échec, plus rien tant que l'état est gardé (48 h) : c'est à l'hôte d'intervenir.
+ * **Une relance au plus toutes les 12 h**, et seulement après une relance réussie (sans quoi un
+ * thermo qui rechute repartirait toutes les 2 h 30). Après un échec, plus rien tant que l'état est
+ * gardé (48 h) : c'est à l'hôte d'intervenir.
  */
 export interface HeaterKick {
   startedAt: string;
@@ -39,7 +44,10 @@ export const KICK = {
   energyToleranceWh: 20,
   /** Délai après la marche forcée avant de conclure à l'échec. */
   failAfterMs: 30 * 60 * 1000,
-  boostStopAtC: 40,
+  /** La marche forcée s'arrête à la consigne moins cet écart. */
+  boostStopBelowTargetC: 5,
+  /** Délai minimal entre deux relances (depuis le début de la précédente). */
+  minGapMs: 12 * 60 * 60 * 1000,
   boostMaxMs: 3 * 60 * 60 * 1000,
 } as const;
 
@@ -67,8 +75,10 @@ function minutesToWindow(minuteOfDay: number): number {
 
 export function kickDecision(input: {
   current: HeaterKick | null;
-  /** `dead` vrai à ce passage et déjà confirmé (alerte `water-heater-heating` ouverte). */
-  deadConfirmed: boolean;
+  /** `dead` ou `idle` vrai à ce passage et déjà confirmé (alerte `water-heater-heating` ouverte). */
+  stuckConfirmed: boolean;
+  /** Consigne du thermo (°C) : la marche forcée s'arrête 5 °C en dessous. */
+  target: number;
   guests: number;
   minuteOfDay: number;
   /** Compteur d'énergie du thermo (Wh), `undefined` s'il n'est pas remonté. */
@@ -87,7 +97,12 @@ export function kickDecision(input: {
     return {
       action: "boost",
       kick: { ...k, step: "boost", boostAt: at },
-      boost: { reason: "kick", startedAt: at, until: new Date(until).toISOString(), stopAtC: KICK.boostStopAtC },
+      boost: {
+        reason: "kick",
+        startedAt: at,
+        until: new Date(until).toISOString(),
+        stopAtC: input.target - KICK.boostStopBelowTargetC,
+      },
     };
   }
 
@@ -99,9 +114,10 @@ export function kickDecision(input: {
     return { action: "wait" };
   }
 
-  // Une relance par épisode : après un échec, l'hôte reprend la main.
+  // Après un échec, l'hôte reprend la main ; après une reprise, 12 h avant la suivante.
   if (k && k.outcome === "échec") return { action: "none" };
-  if (!input.deadConfirmed || input.guests <= 0 || input.energy === undefined) return { action: "none" };
+  if (k && now.getTime() - Date.parse(k.startedAt) < KICK.minGapMs) return { action: "none" };
+  if (!input.stuckConfirmed || input.guests <= 0 || input.energy === undefined) return { action: "none" };
   if (inRiskWindow(input.minuteOfDay)) return { action: "none" };
   return { action: "start", kick: { startedAt: at, step: "mode", energyAtStart: input.energy } };
 }

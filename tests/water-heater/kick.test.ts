@@ -9,7 +9,7 @@ const NOW = new Date("2030-01-15T08:08:00Z"); // 9 h 08 à Paris
 const NINE = 9 * 60 + 8;
 const E = 3_000_000;
 
-const base = { current: null, deadConfirmed: true, guests: 12, minuteOfDay: NINE, energy: E, now: NOW };
+const base = { current: null, stuckConfirmed: true, target: 60, guests: 12, minuteOfDay: NINE, energy: E, now: NOW };
 const mode: HeaterKick = { startedAt: NOW.toISOString(), step: "mode", energyAtStart: E };
 const later = (min: number) => new Date(NOW.getTime() + min * 60_000);
 
@@ -19,7 +19,7 @@ describe("kickDecision — départ", () => {
   });
 
   it("pas confirmé, sans voyageurs, ou compteur inconnu : rien", () => {
-    expect(kickDecision({ ...base, deadConfirmed: false }).action).toBe("none");
+    expect(kickDecision({ ...base, stuckConfirmed: false }).action).toBe("none");
     expect(kickDecision({ ...base, guests: 0 }).action).toBe("none");
     expect(kickDecision({ ...base, energy: undefined }).action).toBe("none");
   });
@@ -31,11 +31,15 @@ describe("kickDecision — départ", () => {
     expect(kickDecision({ ...base, minuteOfDay: 4 * 60 }).action).toBe("start");
   });
 
-  it("une relance par épisode : rien après un échec, une nouvelle après une reprise", () => {
-    const failed: HeaterKick = { ...mode, step: "done", outcome: "échec" };
-    const recovered: HeaterKick = { ...mode, step: "done", outcome: "repris" };
+  it("rien après un échec ; après une reprise, pas de nouvelle relance avant 12 h", () => {
+    const old = new Date(NOW.getTime() - 13 * 3_600_000).toISOString();
+    const failed: HeaterKick = { ...mode, startedAt: old, step: "done", outcome: "échec" };
+    const recovered: HeaterKick = { ...mode, startedAt: old, step: "done", outcome: "repris" };
     expect(kickDecision({ ...base, current: failed }).action).toBe("none");
     expect(kickDecision({ ...base, current: recovered }).action).toBe("start");
+    const recent: HeaterKick = { ...mode, startedAt: new Date(NOW.getTime() - 11 * 3_600_000).toISOString(), step: "done", outcome: "repris" };
+    expect(kickDecision({ ...base, current: recent }).action).toBe("none");
+    expect(kickDecision({ ...base, current: recent, now: later(60 + 1) }).action).toBe("start");
   });
 });
 
@@ -45,11 +49,13 @@ describe("kickDecision — suite", () => {
     expect(d).toMatchObject({ action: "recovered", kick: { step: "done", outcome: "repris" } });
   });
 
-  it("compteur figé (tolérance comprise) : marche forcée jusqu'à 40 °C, 3 h au plus", () => {
+  it("compteur figé (tolérance comprise) : marche forcée jusqu'à la consigne − 5 °C, 3 h au plus", () => {
     const d = kickDecision({ ...base, current: mode, energy: E + KICK.energyToleranceWh, now: later(15) });
     expect(d.action).toBe("boost");
     if (d.action !== "boost") return;
-    expect(d.boost).toMatchObject({ reason: "kick", stopAtC: 40 });
+    expect(d.boost).toMatchObject({ reason: "kick", stopAtC: 55 });
+    const d50 = kickDecision({ ...base, target: 50, current: mode, now: later(15) });
+    expect(d50.action === "boost" && d50.boost.stopAtC).toBe(45);
     expect(Date.parse(d.boost.until) - later(15).getTime()).toBe(KICK.boostMaxMs);
     expect(d.kick.step).toBe("boost");
   });

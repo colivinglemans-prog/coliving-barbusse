@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   kick: null as HeaterKick | null,
   open: new Set<string>(),
   dead: null as boolean | null,
+  idle: null as boolean | null,
   alerts: [] as Array<{ subject: string; priority: number | undefined }>,
   boostSince: null as string | null,
   radiatorsW: 3000 as number | null,
@@ -37,6 +38,7 @@ vi.mock("@/lib/cozytouch", async () => {
     isUnreachable: () => false,
     getWaterHeaterStatus: async () => ({ ...h.status }),
     heaterDead: () => h.dead,
+    heaterIdle: () => h.idle,
     setBoostMode: h.setBoostMode,
     setDHWMode: h.setDHWMode,
     setTargetTemperature: h.setTargetTemperature,
@@ -122,6 +124,7 @@ beforeEach(() => {
   h.kick = null;
   h.open = new Set();
   h.dead = null;
+  h.idle = null;
   h.alerts = [];
   h.boostSince = null;
   h.radiatorsW = 3000;
@@ -228,7 +231,7 @@ describe("water-heater-automation — relance automatique du thermo", () => {
     await run();
     expect(h.setBoostMode).toHaveBeenCalledWith(true);
     expect(h.setDHWMode).not.toHaveBeenCalled();
-    expect(h.planned).toMatchObject({ reason: "kick", stopAtC: 40 });
+    expect(h.planned).toMatchObject({ reason: "kick", stopAtC: 55 });
     expect(h.kick?.step).toBe("boost");
   });
 
@@ -258,6 +261,35 @@ describe("water-heater-automation — relance automatique du thermo", () => {
     later(60);
     await run();
     expect(h.alerts.map((a) => a.priority)).toEqual([4, 5]);
+  });
+
+  it("thermo bloqué confirmé (eau à 44 °C pour 60) : relance, puis marche forcée jusqu'à 55 °C", async () => {
+    vi.setSystemTime(MORNING);
+    h.status = { ...h.status, middleTemperature: 44, bottomTemperature: 30, isHeating: false };
+    h.idle = true;
+    h.open = new Set(["idle"]);
+    await run();
+    expect(h.setDHWMode).toHaveBeenCalledWith("manualEcoInactive");
+    expect(h.kick).toMatchObject({ step: "mode" });
+    h.status = { ...h.status, mode: "manualEcoInactive" };
+    later(15);
+    await run();
+    // 44 °C sous 55 °C : la marche forcée n'est pas arrêtée aussitôt (elle l'était à 40 °C).
+    expect(h.planned).toMatchObject({ reason: "kick", stopAtC: 55 });
+    expect(h.planned?.endedAt).toBeUndefined();
+    expect(h.setBoostMode).toHaveBeenCalledWith(true);
+  });
+
+  it("thermo bloqué pas encore confirmé, ou sans voyageurs : pas de relance", async () => {
+    vi.setSystemTime(MORNING);
+    h.idle = true;
+    await run();
+    expect(h.kick).toBeNull();
+    h.open = new Set(["idle"]);
+    h.bookings = [];
+    await run();
+    expect(h.kick).toBeNull();
+    expect(h.setDHWMode).not.toHaveBeenCalledWith("manualEcoInactive");
   });
 
   it("dans la fenêtre du soir : pas de relance", async () => {
