@@ -381,10 +381,13 @@ export async function GET(request: NextRequest) {
     if (recharge.action === "stop") journal.push(`recharge arrêtée (${recharge.reason})`);
 
     // Eau froide à 18 h malgré la recharge : priorité 4, deux passages de suite (règle commune).
+    // Voyageurs présents seulement (`rechargeGuests`) : la veille d'une arrivée, maison vide, pas de
+    // douches ce soir ni de recharge ; un thermo qui ne monte pas relève alors de « thermo bloqué »
+    // (décision de l'hôte du 24/12/2026).
     await reportAlerts(
       "water-heater-evening",
-      eveningCold({ hour, guests, water: waterTemperature(status) })
-        ? [{ id: "cold-18", priority: 4, line: `Eau du thermo à ${waterTemperature(status)} °C à 18 h, ${guests} personne(s).` }]
+      eveningCold({ hour, guests: rechargeGuests, water: waterTemperature(status) })
+        ? [{ id: "cold-18", priority: 4, line: `Eau du thermo à ${waterTemperature(status)} °C à 18 h, ${rechargeGuests} personne(s).` }]
         : [],
       sendWaterHeaterAlert,
       {

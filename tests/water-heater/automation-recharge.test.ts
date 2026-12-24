@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   idle: null as boolean | null,
   reading: null as Record<string, unknown> | null,
   alerts: [] as Array<{ subject: string; priority: number | undefined }>,
+  reported: [] as string[],
   boostSince: null as string | null,
   radiatorsW: 3000 as number | null,
   bookings: [] as Array<Record<string, unknown>>,
@@ -95,7 +96,9 @@ vi.mock("@/lib/alerts", () => ({
 }));
 vi.mock("@/lib/alert-memory", () => ({
   confirmedIds: async () => h.open,
-  reportAlerts: async () => {},
+  reportAlerts: async (key: string, findings: Array<{ id: string }>) => {
+    h.reported.push(...findings.map((f) => `${key}:${f.id}`));
+  },
   reportCronRun: async () => {},
 }));
 vi.mock("@/lib/vacant-cut-run", () => ({ runVacantCut: async () => null }));
@@ -130,6 +133,7 @@ beforeEach(() => {
   h.idle = null;
   h.reading = null;
   h.alerts = [];
+  h.reported = [];
   h.boostSince = null;
   h.radiatorsW = 3000;
   // Séjour en cours, 12 voyageurs.
@@ -202,6 +206,18 @@ describe("water-heater-automation — recharge de l'après-midi", () => {
     expect(body.recharge).toBe("stop");
     expect(h.planned).toMatchObject({ reason: "recharge", endReason: "plus de voyageurs" });
     expect(h.setBoostMode).toHaveBeenLastCalledWith(false);
+  });
+
+  it("18 h, eau à 35 °C : constat avec voyageurs présents, aucun la veille d'une arrivée maison vide", async () => {
+    vi.setSystemTime(new Date("2030-01-15T17:08:00Z"));
+    h.status = { ...h.status, middleTemperature: 35, bottomTemperature: 34 };
+    await run();
+    expect(h.reported).toContain("water-heater-evening:cold-18");
+
+    h.reported = [];
+    h.bookings = [{ arrival: "2030-01-16", departure: "2030-01-18", numAdult: 12, numChild: 0, status: "confirmed" }];
+    expect((await run()).guests).toBe(12);
+    expect(h.reported).not.toContain("water-heater-evening:cold-18");
   });
 
   it("radiateurs estimés à 7 kW : pas de recharge", async () => {
