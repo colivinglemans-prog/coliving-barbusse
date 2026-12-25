@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roomPresence, tempsEntry, type TempsEntry } from "@/lib/heating-temps";
+import { presenceStepDelays, roomPresence, tempsEntry, type TempsEntry } from "@/lib/heating-temps";
 import type { RadiatorReading } from "@/lib/radiator-load";
 
 /*
@@ -92,5 +92,54 @@ describe("roomPresence", () => {
     );
     expect(Object.keys(p.c3)).toEqual(["2030-12-26"]);
     expect(p.c3["2030-12-26"].readable).toBe(1);
+  });
+
+  it("borne « to » ; relevé hors ligne entre deux relevés en présence : le suivant ne compte pas", () => {
+    const p = roomPresence(
+      [
+        entry("10:02", room("eco", 3)),
+        entry("10:17", room("eco", 3)),
+        entry("10:32", room(null, undefined)), // hors ligne
+        entry("10:47", room("cft", 3)), // précédent illisible : ne compte pas
+        entry("11:02", room("cft", 3)),
+        entry("10:02", room("eco", 3), "occupied", "2030-12-27"),
+      ],
+      { to: "2030-12-26" },
+    );
+    expect(Object.keys(p.c3)).toEqual(["2030-12-26"]);
+    expect(p.c3["2030-12-26"]).toMatchObject({ readable: 2, present: 1 });
+  });
+
+  it("override en présence : lu comme les autres (le radiateur reste en mode présence)", () => {
+    const p = roomPresence([entry("10:02", room("eco", 3, { held: true })), entry("10:17", room("cft", 3, { held: true }))]);
+    expect(p.c3["2030-12-26"]).toMatchObject({ readable: 1, present: 1 });
+  });
+});
+
+describe("presenceStepDelays — délais du Heatzy après la dernière présence", () => {
+  it("cft à 10 h 17, cft1 à 10 h 47, cft2 à 11 h 17, éco à 12 h 02", () => {
+    const d = presenceStepDelays([
+      entry("10:02", room("cft", 3)),
+      entry("10:17", room("cft", 3)),
+      entry("10:32", room("cft", 3)),
+      entry("10:47", room("cft1", 3)),
+      entry("11:02", room("cft1", 3)),
+      entry("11:17", room("cft2", 3)),
+      entry("12:02", room("eco", 3)),
+      entry("12:17", room("eco", 3)),
+    ]);
+    // Depuis le dernier cft (10 h 32) ; le premier relevé (10 h 02) n'a pas de précédent.
+    expect(d).toEqual({ cft1: [15], cft2: [45], eco: [90] });
+  });
+
+  it("une sortie du mode présence (confort de nuit, hors ligne) coupe la mesure", () => {
+    const d = presenceStepDelays([
+      entry("19:17", room("cft", 3)),
+      entry("19:32", room("cft", 3)),
+      entry("20:02", room("cft", 0)),
+      entry("07:02", room("eco", 3), "occupied", "2030-12-27"),
+      entry("07:17", room("eco", 3), "occupied", "2030-12-27"),
+    ]);
+    expect(d).toEqual({ cft1: [], cft2: [], eco: [] });
   });
 });

@@ -233,3 +233,37 @@ export function roomPresence(
   }
   return out;
 }
+
+/**
+ * Délais du mode présence (observation, 25/12/2026) : temps écoulé entre le dernier relevé `cft`
+ * (quelqu'un détecté) et le premier relevé à chaque palier inférieur (`cft1`, `cft2`, `eco`), sans
+ * présence entre-temps. Précision : un passage, 15 min. Mêmes règles de lisibilité que
+ * `roomPresence` (relevé précédent déjà en présence, double passage ignoré). En minutes.
+ */
+export function presenceStepDelays(entries: readonly TempsEntry[]): Record<"cft1" | "cft2" | "eco", number[]> {
+  const out: Record<"cft1" | "cft2" | "eco", number[]> = { cft1: [], cft2: [], eco: [] };
+  const chrono = [...entries].sort((a, b) => a.at.localeCompare(b.at));
+  const prev = new Map<string, { t: number; derog: number | undefined }>();
+  const lastCft = new Map<string, { t: number; seen: Set<string> }>();
+  for (const e of chrono) {
+    const t = Date.parse(e.at);
+    for (const r of e.rooms) {
+      const before = prev.get(r.did);
+      if (before && t - before.t < MIN_STEP_MS) continue;
+      prev.set(r.did, { t, derog: r.derog });
+      if (r.derog !== 3 || before?.derog !== 3 || r.mode === null) {
+        lastCft.delete(r.did);
+        continue;
+      }
+      if (r.mode === "cft") {
+        lastCft.set(r.did, { t, seen: new Set() });
+        continue;
+      }
+      const from = lastCft.get(r.did);
+      if (!from || from.seen.has(r.mode) || !(r.mode === "cft1" || r.mode === "cft2" || r.mode === "eco")) continue;
+      from.seen.add(r.mode);
+      out[r.mode].push(Math.round((t - from.t) / 60_000));
+    }
+  }
+  return out;
+}

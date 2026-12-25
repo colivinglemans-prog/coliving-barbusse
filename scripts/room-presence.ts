@@ -5,18 +5,24 @@
 //
 // Usage (depuis la racine du dépôt, Git Bash ; l'alias `@/` sert à la lecture des voyageurs) :
 //   JITI_ALIAS="{\"@/\":\"$(pwd -W)/\"}" node --env-file=.env.local node_modules/jiti/lib/jiti-cli.mjs \
-//     scripts/room-presence.ts AAAA-MM-JJ [AAAA-MM-JJ]
-// Requiert KV_REST_API_URL et KV_REST_API_READ_ONLY_TOKEN (ou KV_REST_API_TOKEN) ; Beds24 facultatif.
+//     scripts/room-presence.ts [AAAA-MM-JJ [AAAA-MM-JJ]]
+// Sans date : les 14 derniers jours (tout le journal). Requiert KV_REST_API_URL et
+// KV_REST_API_READ_ONLY_TOKEN (ou KV_REST_API_TOKEN). Le journal est lu sans rien écrire ; la
+// lecture des voyageurs passe par `lib/bookings` (Beds24, un peu de quota), dont le magasin de
+// jetons peut écrire son jeton d'accès Beds24 dans Redis si `KV_REST_API_TOKEN` est présent.
 //
 // Limites : la présence ne se lit que de 7 h à 20 h (mode présence) ; « jamais vue » ne veut pas
 // dire « vide » (un voyageur levé avant 7 h et rentré après 20 h n'est jamais vu) ; « jamais
 // lisible » (aucun relevé en présence) n'est pas « sans présence ».
 import zones from "../data/heatzy-zones.json";
-import { roomPresence, type TempsEntry } from "../lib/heating-temps";
+import { presenceStepDelays, roomPresence, type TempsEntry } from "../lib/heating-temps";
 
-const [from, to = from] = process.argv.slice(2);
-if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? "") || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-  console.error("Usage : … scripts/room-presence.ts AAAA-MM-JJ [AAAA-MM-JJ]");
+const parisDay = (t: number) => new Date(t).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+const args = process.argv.slice(2);
+const from = args[0] ?? parisDay(Date.now() - 13 * 24 * 3600_000);
+const to = args[1] ?? args[0] ?? parisDay(Date.now());
+if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+  console.error("Usage : … scripts/room-presence.ts [AAAA-MM-JJ [AAAA-MM-JJ]]");
   process.exit(1);
 }
 const url = process.env.KV_REST_API_URL;
@@ -57,6 +63,24 @@ for (const room of rooms) {
     return `${d.present}/${d.readable}${seen}`.padEnd(16);
   });
   console.log([room.name.padEnd(11), ...cells].join(" "));
+}
+
+// Délais du Heatzy : de la dernière présence vue à chaque palier inférieur (précision 15 min).
+const inRange = entries.filter((e) => {
+  const d = parisDay(Date.parse(e.at));
+  return d >= from && d <= to;
+});
+const delays = presenceStepDelays(inRange);
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length === 0 ? null : s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+console.log("\nDélai après la dernière présence vue (minutes, précision 15 min) :");
+for (const step of ["cft1", "cft2", "eco"] as const) {
+  const xs = delays[step];
+  console.log(
+    `  → ${step.padEnd(4)} : ${xs.length === 0 ? "aucune mesure" : `médiane ${median(xs)}, min ${Math.min(...xs)}, max ${Math.max(...xs)} (${xs.length} mesure(s))`}`,
+  );
 }
 
 try {

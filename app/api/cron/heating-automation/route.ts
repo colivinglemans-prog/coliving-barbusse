@@ -529,7 +529,7 @@ export async function GET(request: NextRequest) {
               );
             }
             const nameOf = new Map(config.zones.flatMap((z) => z.devices.map((dv) => [dv.did, dv.name] as const)));
-            eveningReleasedNames = d.memo.released.map((did) => nameOf.get(did) ?? did);
+            eveningReleasedNames = (saved ? d.memo.released : memo.released).map((did) => nameOf.get(did) ?? did);
           }
         }
       }
@@ -749,9 +749,15 @@ export async function GET(request: NextRequest) {
           } else if (earlyApplied.has(zone.id) && PREHEAT_GAP_SITUATIONS.has(situation)) {
             actions.push(`${device.name}: pré-chauffage confort anticipé (selon l'écart)`);
           } else if (mode === "cft" && expected === "presence") {
-            const c = readingByDid.get(did)?.attrs?.cur_temp;
-            const shown = typeof c === "number" ? `${String(c / 10).replace(".", ",")} °C < ` : "sous ";
-            actions.push(`${device.name}: confort du soir d'arrivée (${shown}${EVENING_CFT.thresholdC} °C)`);
+            const raw = readingByDid.get(did)?.attrs?.cur_temp;
+            const c = typeof raw === "number" ? raw / 10 : null;
+            const shown =
+              c === null
+                ? `sous ${EVENING_CFT.thresholdC} °C`
+                : c < EVENING_CFT.thresholdC
+                  ? `${String(c).replace(".", ",")} °C < ${EVENING_CFT.thresholdC} °C`
+                  : `${String(c).replace(".", ",")} °C, libérée au prochain relevé à ${EVENING_CFT.thresholdC} °C ou plus`;
+            actions.push(`${device.name}: confort du soir d'arrivée (${shown})`);
           } else {
             const label = LABEL[situation];
             actions.push(label.startsWith("(") ? `${device.name}: ${mode} ${label}` : `${device.name}: ${label}`);

@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
   offline: false,
   power: [] as Array<Record<string, unknown>>,
   shedState: null as Record<string, unknown> | null,
+  overrides: {} as Record<string, unknown>,
 }));
 
 const ZONES = [
@@ -69,7 +70,7 @@ vi.mock("@/lib/heatzy", () => ({
   getFullZoneConfig: async () => ({ zones: ZONES }),
   getLockedDevices: async () => new Set<string>(h.locked),
   getLockUntil: async () => null,
-  getOverrides: async () => ({}),
+  getOverrides: async () => h.overrides,
   clearOverride: async () => {},
   getBoosts: async () => ({}),
   clearBoost: async () => {},
@@ -177,6 +178,7 @@ beforeEach(() => {
   h.offline = false;
   h.power = [];
   h.shedState = null;
+  h.overrides = {};
   h.bookings = [{ arrival: "2030-12-25", departure: "2030-12-27", status: "confirmed" }];
   h.shedRuns = 0;
 });
@@ -221,10 +223,14 @@ describe("heating-automation — confort du soir d'arrivée (mode active)", () =
     h.evMode = "observe";
     await run("17:02");
     const observed = JSON.stringify(h.savedLoads);
+    const observedW = (JSON.parse(observed) as Array<{ totalW: number }>)[0].totalW;
     h.evMode = "active";
     h.evMemo = { kept: [], released: [], high: {} };
     await run("17:02");
-    expect(JSON.stringify(h.savedLoads)).not.toEqual(observed);
+    // Chambre 5 en confort (18 °C visés) au lieu de la présence (cft, pire cas avant le palier lu) :
+    // la charge comptée ne baisse jamais, et l'estimation suit le mode posé.
+    const activeW = (h.savedLoads as Array<{ totalW: number }>)[0].totalW;
+    expect(activeW).toBeGreaterThanOrEqual(observedW);
   });
 
   it("radiateurs illisibles : la pièce gardée reste en confort, mémoire intacte", async () => {
@@ -234,6 +240,7 @@ describe("heating-automation — confort du soir d'arrivée (mode active)", () =
     const body = await run("17:17");
     expect(JSON.stringify(h.evMemo)).toBe(before);
     expect(body.eveningCft.kept).toBe(1);
+    expect(sent("c5")).toEqual(["cft"]);
   });
 
   it("libération non enregistrée : la pièce reste en confort", async () => {
@@ -260,6 +267,23 @@ describe("heating-automation — confort du soir d'arrivée (mode active)", () =
     h.evMemo = null;
     await run("17:02");
     expect(sent("c5")).toEqual(["presence"]);
+  });
+
+  it("override posé sur une pièce gardée : son mode, et elle sort de la règle", async () => {
+    await run("17:02");
+    h.overrides = { c5: { mode: "presence", until: "2030-12-26T08:00:00Z", setAt: "2030-12-25T16:10:00Z" } };
+    const body = await run("17:17");
+    expect(sent("c5")).toEqual(["presence"]);
+    expect(h.evMemo).toMatchObject({ kept: [] });
+    expect(body.eveningCft.kept).toBe(0);
+  });
+
+  it("libellé au premier relevé à 18 °C : pas de « 18,1 °C < 18 °C »", async () => {
+    h.evMemo = { kept: ["c5"], released: [], high: {} };
+    h.temps.c5 = 18.1;
+    const body = await run("17:17");
+    expect(sent("c5")).toEqual(["cft"]);
+    expect(body.actions).toContain("Chambre 5: confort du soir d'arrivée (18,1 °C, libérée au prochain relevé à 18 °C ou plus)");
   });
 
   it("verrouillée : écartée", async () => {

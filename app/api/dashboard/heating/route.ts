@@ -282,13 +282,21 @@ export async function GET(request: NextRequest) {
     let eveningCft: { mode: "observe" | "active"; thresholdC: number; kept: string[]; released: string[] } | null = null;
     if (occupied && activeBookings.some((b) => b.arrival === today && b.departure > today)) {
       const memo = await readEveningMemo(today);
-      if (memo && (memo.kept.length > 0 || memo.released.length > 0)) {
+      // Seulement les zones encore attendues en présence : après 20 h (20 h 15 au 1er), tout est en
+      // confort et la mémoire, plus réécrite, garderait sa dernière liste (relecture Fable).
+      const inPresence = config.zones.filter(
+        (z) => expectedHeatingMode(activeBookings, today, currentHour, z, minute).mode === "presence",
+      );
+      const live = new Set(inPresence.flatMap((z) => z.devices.map((d) => d.did)));
+      const kept = memo ? memo.kept.filter((did) => live.has(did)) : [];
+      const released = memo ? memo.released.filter((did) => live.has(did)) : [];
+      if (kept.length > 0 || released.length > 0) {
         const nameOf = new Map(config.zones.flatMap((z) => z.devices.map((d) => [d.did, d.name] as const)));
         eveningCft = {
           mode: EVENING_CFT_MODE,
           thresholdC: EVENING_CFT.thresholdC,
-          kept: memo.kept.map((did) => nameOf.get(did) ?? did),
-          released: memo.released.map((did) => nameOf.get(did) ?? did),
+          kept: kept.map((did) => nameOf.get(did) ?? did),
+          released: released.map((did) => nameOf.get(did) ?? did),
         };
       }
     }

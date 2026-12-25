@@ -529,7 +529,9 @@ export default function HeatingPage() {
                   </div>
                 )}
                 {data.eveningCft.released.length > 0 && (
-                  <div className="ml-3">Repassées en présence : {data.eveningCft.released.join(", ")}</div>
+                  <div className="ml-3">
+                    En présence (à {data.eveningCft.thresholdC} °C ou plus) : {data.eveningCft.released.join(", ")}
+                  </div>
                 )}
               </div>
             )}
