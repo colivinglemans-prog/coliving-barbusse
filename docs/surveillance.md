@@ -89,7 +89,7 @@ prévient par ntfy, ne répare rien. Le moteur (passages, évaluation, anti-rép
 |---|---|---|
 | `eve` | J-1 19h | serrure (dont pile, code du séjour), radiateurs en ligne, ballon en ligne |
 | `noon` | J 12h30 | + mode attendu (éco) ; relevé des températures de référence |
-| `preheat` | J 15h30 | mode attendu (confort, **éco en rotation**) ; +1 °C depuis 12h30 **ou** ≥ 14 °C |
+| `preheat` | J 15h30 | mode attendu (confort, **éco en rotation** ; confort dès 12h30 pour une zone partie tôt par la préchauffe selon l'écart) ; +1 °C depuis 12h30 **ou** ≥ 14 °C |
 | `final` | J 16h30 | ≥ consigne du mode attendu − 3 °C ; eau ≥ 50 °C **ou** ≥ 60 % du ballon |
 | `late` | arrivée annoncée − 1 h | serrure, eau |
 | `noShow` | J+1 9h | entrée avec le code depuis 14 h (journal Nuki), **une seule alerte** |

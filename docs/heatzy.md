@@ -43,7 +43,8 @@ ces fonctions pour les anciens imports.
 
 **Pas de réservation** : hors-gel
 
-**Pré-chauffage** (jour du check-in) : éco à 12h, confort à 15h (montée progressive pour éviter de faire sauter les plombs)
+**Pré-chauffage** (jour du check-in) : éco à 12h, confort à 15h (montée progressive pour éviter de faire sauter les plombs).
+**Préchauffe selon l'écart** (25/12/2026, `lib/heating-preheat.ts`, en observation tant que `PREHEAT_GAP_MODE` vaut `observe`) : une zone dont la pièce la plus froide est loin de sa consigne part en confort plus tôt, au plus tôt A − 6 h (1 °C/h + 30 min, décalage de la zone compris), et y reste jusqu'à l'arrivée ; jamais un jour de rotation. Le reset, le dashboard, le forçage manuel et la préparation d'arrivée lisent la même mémoire (`earlyComfortZones`).
 
 **Horaires convenus** (2026-11-16, `lib/stay-hours.ts`) : `StayDates` porte `arrivalHour` /
 `departureHour` **seulement s'ils ont été convenus** (`withAgreedHours`). Arrivée anticipée A :

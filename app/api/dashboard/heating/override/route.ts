@@ -10,6 +10,7 @@ import {
   setOverride,
 } from "@/lib/heatzy";
 import { newOverride } from "@/lib/heating-overrides";
+import { earlyComfortZones } from "@/lib/heating-preheat-state";
 import { countGuests, getActiveBookings } from "@/lib/bookings";
 import { comfortOverrideWarning } from "@/lib/power-risk";
 import { withStayHours } from "@/lib/stay-hours";
@@ -140,13 +141,14 @@ export async function DELETE(request: NextRequest) {
     const modes: Record<string, string | null> = {};
     // Une zone : ses radiateurs forcés seulement. Un radiateur visé seul : toujours (réponse d'avant).
     const cancelled = targets.length === 1 ? targets : targets.filter((t) => overrides[t.device.did]);
+    const earlyZones = summer ? new Set<string>() : await earlyComfortZones(todayParis());
     for (const { zone, device } of cancelled) {
       await clearOverride(device.did);
       modes[device.name] = null;
       // Rendu tout de suite à l'automatisation : le mode du moment, sans attendre 15 min.
       if (summer || locked.has(device.did)) continue;
       try {
-        const target = resetTarget(bookings, todayParis(), paris.getHours(), zone, device, paris.getMinutes());
+        const target = resetTarget(bookings, todayParis(), paris.getHours(), zone, device, paris.getMinutes(), earlyZones.has(zone.id));
         await setDeviceMode(device.did, target.mode);
         modes[device.name] = target.mode;
       } catch (e) {

@@ -16,6 +16,8 @@ export interface HeatingReading {
   did: string;
   name: string;
   zone: Pick<HeatzyZone, "nightMode">;
+  /** Zone partie en confort par la préchauffe selon l'écart (mode `active`) : mode attendu cft. */
+  earlyComfort?: boolean;
   online: boolean;
   /** Verrouillé en hors-gel, ou sous override temporaire (mode tenu à la main) : non contrôlé. */
   locked: boolean;
@@ -122,7 +124,7 @@ export function createHeatingProbe(deps: HeatingProbeDeps): ReadinessProbe {
         findings.push(ok(offlineId, `${d.name} en ligne`));
         if (!withStatus || d.status === null) continue;
 
-        const expected = expectedHeatingMode(stays, date, hour, d.zone, minutes % 60).mode;
+        const expected = expectedHeatingMode(stays, date, hour, d.zone, minutes % 60, d.earlyComfort === true).mode;
         if (expected !== null) {
           const modeId = `heating:mode:${d.did}`;
           findings.push(

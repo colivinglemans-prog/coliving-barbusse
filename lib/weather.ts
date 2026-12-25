@@ -41,6 +41,19 @@ export async function getOutdoorTemperature(): Promise<number | null> {
   }
 }
 
+/**
+ * La température du cache seulement, sans appel à Open-Meteo : pour un journal qui ne doit pas
+ * ajouter d'appel réseau (`lib/heating-temps.ts`). `null` si absente ou illisible.
+ */
+export async function readCachedOutdoorTemperature(): Promise<number | null> {
+  try {
+    const cached = await getJson<OutdoorMemo>(CACHE_KEY);
+    return cached && typeof cached.temperatureC === "number" ? cached.temperatureC : null;
+  } catch {
+    return null;
+  }
+}
+
 /** `{ current: { temperature_2m } }` → °C, ou `null`. */
 export function parseOpenMeteo(body: unknown): number | null {
   const current = (body as { current?: { temperature_2m?: unknown } } | null)?.current;

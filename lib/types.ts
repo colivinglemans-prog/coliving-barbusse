@@ -62,6 +62,11 @@ export interface HeatzyDeviceConfig {
    * sans conséquence — Véranda D depuis le 2026-11-14, décision de l'hôte.
    */
   alerts?: boolean;
+  /**
+   * `true` : pièce écartée du calcul de la préchauffe selon l'écart (`lib/heating-preheat.ts`),
+   * pour qu'une pièce mal isolée ne fasse pas partir toute la zone à − 6 h. Les vérandas, 25/12/2026.
+   */
+  preheatIgnore?: boolean;
   /** Puissance du radiateur en watts, pour l'estimation de charge (`lib/radiator-load.ts`). Défaut : 1 000 W (ACOVA Atoll LCD 1000). */
   powerW?: number;
 }

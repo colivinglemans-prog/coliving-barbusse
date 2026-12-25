@@ -72,7 +72,16 @@ vi.mock("@/lib/heatzy", () => ({
 vi.mock("@/lib/heating-schedule", () => ({
   expectedHeatingMode: () => ({ situation: h.situation, mode: h.zoneMode }),
   resetTarget: () => ({ mode: h.zoneMode ?? "fro", occupied: h.occupied }),
+  preheatHours: () => ({ eco: 12, cft: 15, checkIn: 17 }),
 }));
+vi.mock("@/lib/heating-preheat-state", () => ({
+  readPreheatMemo: async () => ({}),
+  savePreheatMemo: async () => {},
+  savePreheatReport: async () => {},
+  earlyComfortZones: async () => new Set<string>(),
+}));
+vi.mock("@/lib/heating-temps", () => ({ appendTempsEntry: async () => {}, tempsEntry: () => ({}) }));
+vi.mock("@/lib/weather", () => ({ readCachedOutdoorTemperature: async () => null }));
 vi.mock("@/lib/bookings", () => ({ getActiveBookings: async () => [], countGuests: () => 0 }));
 vi.mock("@/lib/power-risk-state", () => ({
   readPowerRisk: async () => null,

@@ -195,12 +195,18 @@ function staggered(
   hour: number,
   zone: ZoneSchedule,
   minute: number,
+  earlyComfort = false,
 ): ExpectedHeating & { hour: number } {
   const evaluate = (h: number) => {
     const situation = heatingSituation(bookings, today, h);
     return { situation, mode: modeForSituation(situation, zone, h), hour: h };
   };
   const now = evaluate(hour);
+  // Zone partie en confort par la préchauffe selon l'écart (`lib/heating-preheat.ts`) : confort
+  // jusqu'à l'arrivée, à la place de l'hors-gel ou de l'éco du matin. Jamais un jour de rotation.
+  if (earlyComfort && (now.situation === "arrival-morning" || now.situation === "preheat-eco")) {
+    return { ...now, mode: "cft" };
+  }
   const stagger = zone.staggerMinutes ?? 0;
   if (stagger === 0) return now;
   const shifted = evaluate(zoneHour(hour, minute, stagger));
@@ -214,7 +220,8 @@ function staggered(
 /**
  * **La** fonction : mode attendu d'une zone, à `hour`:`minute` du jour `today`, décalage des
  * montées en chauffe compris (`staggered`). `minute` vaut 0 par défaut : à décalage nul, la règle
- * est celle d'avant le 2026-11-09.
+ * est celle d'avant le 2026-11-09. `earlyComfort` : la zone est partie en confort par la
+ * préchauffe selon l'écart (`earlyComfortZones`, mode `active` seulement).
  */
 export function expectedHeatingMode(
   bookings: readonly StayDates[],
@@ -222,8 +229,9 @@ export function expectedHeatingMode(
   hour: number,
   zone: ZoneSchedule,
   minute = 0,
+  earlyComfort = false,
 ): ExpectedHeating {
-  const { situation, mode } = staggered(bookings, today, hour, zone, minute);
+  const { situation, mode } = staggered(bookings, today, hour, zone, minute, earlyComfort);
   return { situation, mode };
 }
 
@@ -247,9 +255,14 @@ export function resetTarget(
   zone: ZoneSchedule,
   device: { defaultMode: HeatzyMode },
   minute = 0,
+  earlyComfort = false,
 ): { mode: HeatzyMode; occupied: boolean } {
-  const { situation, mode, hour: h } = staggered(bookings, today, hour, zone, minute);
+  const { situation, mode, hour: h } = staggered(bookings, today, hour, zone, minute, earlyComfort);
   if (situation === "occupied") return { mode: mode!, occupied: true };
+  // Partie en confort par la préchauffe selon l'écart : tenue comme une zone occupée.
+  if (earlyComfort && mode === "cft" && (situation === "arrival-morning" || situation === "preheat-eco")) {
+    return { mode, occupied: true };
+  }
   const arrivalDayAfternoon =
     h >= preheatHours(bookings, today).eco &&
     (situation === "preheat-eco" || situation === "preheat-cft" || situation === "turnaround");

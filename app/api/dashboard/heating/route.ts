@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getBoosts, getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getLockUntil, getOverrides, getSummerMode } from "@/lib/heatzy";
 import { activeOverrides } from "@/lib/heating-overrides";
 import { expectedHeatingMode, getHeatingRules, heatingSituation, todayAgreedHours } from "@/lib/heating-schedule";
+import { earlyComfortZones, readPreheatMemo, readPreheatReport } from "@/lib/heating-preheat-state";
+import { PREHEAT_GAP, PREHEAT_GAP_MODE } from "@/lib/heating-preheat";
+import { readTempsEntries, zoneRates } from "@/lib/heating-temps";
 import { withStayHours } from "@/lib/stay-hours";
 import { getBookingsWithArchive } from "@/lib/bookings";
 import type { HeatzyDevice, HeatzyDeviceAlert } from "@/lib/types";
@@ -56,6 +59,8 @@ export async function GET(request: NextRequest) {
 
     // Le mode attendu et la règle affichée viennent de la même fonction que l'automatisation.
     const situation = heatingSituation(activeBookings, today, currentHour);
+    // Zones parties en confort par la préchauffe selon l'écart (mode `active`) : mode attendu cft.
+    const earlyZones = await earlyComfortZones(today);
     const occupied = situation === "occupied";
     const nextCheckIn = activeBookings
       .filter((b) => b.arrival > today)
@@ -109,7 +114,7 @@ export async function GET(request: NextRequest) {
           ? "fro"
           : override
             ? override.mode
-            : (expectedHeatingMode(activeBookings, today, currentHour, deviceConfig.zone, minute).mode ??
+            : (expectedHeatingMode(activeBookings, today, currentHour, deviceConfig.zone, minute, earlyZones.has(deviceConfig.zone.id)).mode ??
             deviceConfig.defaultMode);
         const shouldHeat = expectedMode !== "fro" && expectedMode !== "stop";
 
@@ -240,7 +245,32 @@ export async function GET(request: NextRequest) {
     );
     const loadHistory = await readLoadDays(dates);
 
-    return NextResponse.json({ zones, alertCount, occupied, summerMode, load, loadHistory, ...finalRules, serverTime: `${todayParis()} ${currentHour}h (Paris)` });
+    // Préchauffe selon l'écart (25/12/2026) : zones parties ou en attente au dernier passage, et la
+    // vitesse de montée mesurée par zone (journal des températures), à comparer aux 1 °C/h retenus.
+    const [preheatMemo, preheatReport, temps] = await Promise.all([
+      readPreheatMemo(today),
+      readPreheatReport(today),
+      readTempsEntries(),
+    ]);
+    const labelOf = new Map(config.zones.map((z) => [z.id, z.label]));
+    const rates = zoneRates(temps);
+    const preheatGap = {
+      mode: PREHEAT_GAP_MODE,
+      defaultRateCPerH: PREHEAT_GAP.rateCPerH,
+      lines: (preheatReport?.lines ?? []).map((l) => {
+        const label = labelOf.get(l.zone) ?? l.zone;
+        const started = preheatMemo?.[l.zone];
+        if (started) {
+          const at = new Date(started.startedAt).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+          return `${label} : confort depuis ${at} (${started.coldest} à ${started.coldestC} °C, écart ${started.gapC} °C)`;
+        }
+        if (l.kind === "wait") return `${label} : confort à ${l.startAt} (${l.coldest}, écart ${l.gapC} °C)`;
+        return `${label} : ${l.kind}`;
+      }),
+      rates: Object.entries(rates).map(([zone, r]) => `${labelOf.get(zone) ?? zone} : ${String(r.rateCPerH).replace(".", ",")} °C/h (${r.runs} montée(s))`),
+    };
+
+    return NextResponse.json({ zones, alertCount, occupied, summerMode, load, loadHistory, preheatGap, ...finalRules, serverTime: `${todayParis()} ${currentHour}h (Paris)` });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });

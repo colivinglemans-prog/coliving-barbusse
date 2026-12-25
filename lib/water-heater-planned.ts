@@ -7,7 +7,8 @@
  * forcée jusqu'à **55 °C**, **3 h au plus**, et jamais au-delà de la fin de sa plage :
  * - **14 h - 18 h** les jours ordinaires ;
  * - **10 h - 14 h le jour d'une arrivée**, pour qu'elle soit finie avant le préchauffage confort
- *   des radiateurs (choix de l'hôte du 14/12).
+ *   des radiateurs (choix de l'hôte du 14/12). Avec la préchauffe selon l'écart (25/12), des zones
+ *   peuvent partir en confort dès 11 h : la garde de 6 kW estimés bloque alors la recharge.
  *
  * **Sans mesure** (pas de Shelly) : elle ne part que si la charge **estimée** des radiateurs est
  * **sous 6 kW** (choix de l'hôte du 14/12), et s'arrête si elle passe au-dessus ou devient

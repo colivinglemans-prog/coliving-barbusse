@@ -37,6 +37,8 @@ interface HeatingData {
   nextRule?: string;
   /** « Départ tardif convenu à 16 h » / « Arrivée anticipée à 14 h » : horaires convenus du jour. */
   agreedRule?: string;
+  /** Préchauffe selon l'écart (25/12/2026) : zones parties ou en attente, vitesses mesurées. */
+  preheatGap?: { mode: "observe" | "active"; defaultRateCPerH: number; lines: string[]; rates: string[] };
   /** Charge estimée des radiateurs au dernier passage de l'automatisation (délestage). */
   load?: {
     totalW: number;
@@ -499,6 +501,20 @@ export default function HeatingPage() {
                     {" "}
                     — délestage en observation, mettrait en éco : {data.load.observedShedZones.join(", ")}
                   </span>
+                )}
+              </div>
+            )}
+            {data.preheatGap && (data.preheatGap.lines.length > 0 || data.preheatGap.rates.length > 0) && (
+              <div className="text-sm text-blue-600 mt-1">
+                Préchauffe selon l&apos;écart
+                {data.preheatGap.mode === "observe" ? " (en observation, non appliquée)" : ""} :
+                {data.preheatGap.lines.map((l) => (
+                  <div key={l} className="ml-3">{l}</div>
+                ))}
+                {data.preheatGap.rates.length > 0 && (
+                  <div className="ml-3 text-blue-500">
+                    Vitesse mesurée (retenue : {data.preheatGap.defaultRateCPerH} °C/h) : {data.preheatGap.rates.join(" · ")}
+                  </div>
                 )}
               </div>
             )}

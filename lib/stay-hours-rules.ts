@@ -12,7 +12,7 @@ import { parisInstant } from "@sejour/socle/lib/time";
  *
  * | Consommateur | Standard | Arrivée convenue A / départ convenu D |
  * |---|---|---|
- * | Chauffage (`lib/heating-schedule.ts`) | occupé 17 h → 10 h, préchauffage 12 h / 15 h | occupé dès A et jusqu'à D, préchauffage A − 5 h / A − 2 h |
+ * | Chauffage (`lib/heating-schedule.ts`) | occupé 17 h → 10 h, préchauffage 12 h / 15 h | occupé dès A et jusqu'à D, préchauffage A − 5 h / A − 2 h (confort dès A − 6 h selon l'écart, `lib/heating-preheat.ts`) |
  * | Ballon (`countGuests`, `lib/bookings.ts`) | partants jusqu'à 11 h, arrivants dès 11 h | partants jusqu'à D, arrivants dès min(11 h, A − 6 h) |
  * | Code de la serrure (`lib/access-sync.ts`) | 14 h → 14 h | min(14 h, A − 1 h) → max(14 h, D + 1 h) |
  * | Préparation d'arrivée (`arrival-readiness`) | `arrivalTime` de Beds24 | A en `arrivalTime` |

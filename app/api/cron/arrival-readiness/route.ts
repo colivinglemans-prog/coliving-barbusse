@@ -11,6 +11,8 @@ import { getBookings, PROPERTY_ID } from "@/lib/beds24";
 import { ACCESS_POLICY, nukiConfig } from "@/lib/access-sync";
 import { getDevices, getDeviceStatus, getFullZoneConfig, getLockedDevices, getOverrides, getSummerMode } from "@/lib/heatzy";
 import { activeOverrides } from "@/lib/heating-overrides";
+import { earlyComfortZones } from "@/lib/heating-preheat-state";
+import { todayParis } from "@sejour/socle/lib/time";
 import { getWaterHeaterStatus } from "@/lib/cozytouch";
 import { getJson, redisKey, setJson } from "@/lib/redis";
 import { beat } from "@/lib/heartbeat";
@@ -78,12 +80,15 @@ async function loadBookings(day: string, table: StayHoursTable): Promise<Readine
 }
 
 async function readHeating(withStatus: boolean): Promise<HeatingSnapshot> {
-  const [config, locked, summer, raw, allOverrides] = await Promise.all([
+  const [config, locked, summer, raw, allOverrides, earlyZones] = await Promise.all([
     getFullZoneConfig(),
     getLockedDevices(),
     getSummerMode(),
     getDevices(),
     getOverrides(),
+    // Zones parties en confort par la préchauffe selon l'écart (mode `active`) : pas de faux « en
+    // confort au lieu de éco » à 12 h 30.
+    earlyComfortZones(todayParis()),
   ]);
   // Un radiateur sous override tient un mode choisi à la main : écarté comme un verrouillé.
   const overrides = activeOverrides(allOverrides, new Date());
@@ -99,6 +104,7 @@ async function readHeating(withStatus: boolean): Promise<HeatingSnapshot> {
             did: d.did,
             name: d.name,
             zone,
+            ...(earlyZones.has(zone.id) && { earlyComfort: true }),
             online: online.get(d.did) ?? false,
             locked: locked.has(d.did) || overrides[d.did] !== undefined,
             // Un radiateur tenu hors des alertes est ignoré comme un module non appairé.

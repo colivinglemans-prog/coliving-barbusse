@@ -16,7 +16,11 @@ import {
   getSummerMode,
   readRadiators,
 } from "@/lib/heatzy";
-import { expectedHeatingMode, resetTarget, type HeatingSituation } from "@/lib/heating-schedule";
+import { expectedHeatingMode, preheatHours, resetTarget, type HeatingSituation } from "@/lib/heating-schedule";
+import { minuteLabel, PREHEAT_GAP_MODE, PREHEAT_GAP_SITUATIONS, preheatDecision } from "@/lib/heating-preheat";
+import { readPreheatMemo, savePreheatMemo, savePreheatReport, type PreheatReportLine } from "@/lib/heating-preheat-state";
+import { appendTempsEntry, tempsEntry } from "@/lib/heating-temps";
+import { readCachedOutdoorTemperature } from "@/lib/weather";
 import { activeOverrides, overrideEndLabel, overridesToRelease } from "@/lib/heating-overrides";
 import { boostNotApplied, zoneWithBoost } from "@/lib/heating-boosts";
 import { countGuests, getActiveBookings } from "@/lib/bookings";
@@ -184,6 +188,10 @@ export async function GET(request: NextRequest) {
 
     const hasCheckOutToday = allBookings.some((b) => b.departure === today);
     const situation = expectedHeatingMode(allBookings, today, currentHour, {}, minute).situation;
+    // Préchauffe selon l'écart (`lib/heating-preheat.ts`) : zones déjà parties en confort aujourd'hui.
+    // `null` : Redis illisible. Appliquée aux radiateurs en mode `active` seulement.
+    const preheatMemo = await readPreheatMemo(today);
+    const applyPreheat = PREHEAT_GAP_MODE === "active";
 
     // Fin de réservation : les verrous arrivés à leur date (ou sans date, le jour d'un départ)
     // sont rendus à l'automatisation (`lib/heating-locks.ts`).
@@ -222,7 +230,8 @@ export async function GET(request: NextRequest) {
         const device = zone?.devices.find((d) => d.did === did);
         if (!zone || !device || lockedDevices.has(did)) continue;
         try {
-          const target = resetTarget(allBookings, today, currentHour, zone, device, minute);
+          const early = applyPreheat && preheatMemo?.[zone.id] !== undefined;
+          const target = resetTarget(allBookings, today, currentHour, zone, device, minute, early);
           await setDeviceMode(did, target.mode);
           actions.push(`${device.name}: override terminé, ${target.mode}`);
         } catch (e) {
@@ -375,9 +384,79 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // ─── Préchauffe selon l'écart (décision de l'hôte du 25/12/2026, `lib/heating-preheat.ts`) ───
+    // Chaque zone part en confort entre arrivée − 6 h et arrivée − 2 h selon l'écart entre sa pièce
+    // la plus froide et sa consigne ; une fois partie, elle y reste jusqu'à l'arrivée (mémoire).
+    // En `observe` : calculé et journalisé, rien n'est appliqué.
+    const earlyZones = new Set<string>();
+    const preheatReport: PreheatReportLine[] = [];
+    {
+      const checkInHour = preheatHours(allBookings, today).checkIn;
+      const minuteOfDay = currentHour * 60 + minute;
+      const excludedForPreheat = new Set<string>([...lockedDevices, ...Object.keys(overrides)]);
+      const zoneSituation = (zone: HeatzyZone) => expectedHeatingMode(allBookings, today, currentHour, zone, minute).situation;
+      if (preheatMemo === null) {
+        // Mémoire illisible : une zone dont les radiateurs sont déjà en confort y reste.
+        for (const zone of config.zones) {
+          if (!PREHEAT_GAP_SITUATIONS.has(zoneSituation(zone))) continue;
+          const own = (readings ?? []).filter((r) => r.zoneId === zone.id && r.online && r.attrs);
+          if (own.length > 0 && own.every((r) => r.attrs!.mode === "cft")) earlyZones.add(zone.id);
+        }
+      } else {
+        const next = { ...preheatMemo };
+        const starting: Array<{ zone: HeatzyZone; text: string }> = [];
+        for (const zone of config.zones) {
+          const d = preheatDecision({
+            situation: zoneSituation(zone),
+            zone,
+            readings: readings ?? [],
+            excluded: excludedForPreheat,
+            checkInHour,
+            minuteOfDay,
+            started: preheatMemo[zone.id] !== undefined,
+            now,
+          });
+          if (d.kind === "keep") {
+            earlyZones.add(zone.id);
+            preheatReport.push({ zone: zone.id, kind: "keep" });
+          } else if (d.kind === "wait") {
+            preheatReport.push({ zone: zone.id, kind: "wait", startAt: minuteLabel(d.startMinute), coldest: `${d.coldest.name} ${d.coldest.c} °C`, gapC: d.gapC });
+          } else if (d.kind === "start") {
+            next[zone.id] = d.entry;
+            starting.push({ zone, text: `${d.coldest.name} à ${d.coldest.c} °C, écart ${d.entry.gapC} °C` });
+            preheatReport.push({ zone: zone.id, kind: "start", coldest: `${d.coldest.name} ${d.coldest.c} °C`, gapC: d.entry.gapC });
+          }
+        }
+        if (starting.length > 0) {
+          try {
+            await savePreheatMemo(today, next);
+            for (const { zone, text } of starting) {
+              earlyZones.add(zone.id);
+              actions.push(
+                applyPreheat
+                  ? `Préchauffe selon l'écart : ${zone.label} en confort (${text})`
+                  : `Préchauffe selon l'écart (observation, non appliquée) : ${zone.label} partirait en confort (${text})`,
+              );
+            }
+          } catch (e) {
+            // Non enregistrée : pas lancée, sinon la zone oscillerait entre confort et éco.
+            actions.push(`Préchauffe selon l'écart non enregistrée, rien n'est lancé (${e instanceof Error ? e.message : "erreur"})`);
+          }
+        }
+      }
+    }
+    if (preheatReport.length > 0) await savePreheatReport(today, preheatReport);
+    /** Zones tenues en confort par la préchauffe selon l'écart à ce passage (mode `active`). */
+    const earlyApplied = applyPreheat ? earlyZones : new Set<string>();
+    // Radiateurs qui chauffent pour des voyageurs : situation de la maison, ou une zone partie tôt.
+    const heated = HEATED.has(situation) || earlyApplied.size > 0;
+
     // ─── Modes attendus, puis délestage ───
     const zoneModes = new Map<string, HeatzyMode | null>(
-      config.zones.map((zone) => [zone.id, expectedHeatingMode(allBookings, today, currentHour, zone, minute).mode]),
+      config.zones.map((zone) => [
+        zone.id,
+        expectedHeatingMode(allBookings, today, currentHour, zone, minute, earlyApplied.has(zone.id)).mode,
+      ]),
     );
     const zonesById = new Map<string, HeatzyZone>(config.zones.map((z) => [z.id, z]));
 
@@ -385,7 +464,7 @@ export async function GET(request: NextRequest) {
     let shed: ShedState | null = null;
     let observedShed: string[] = [];
     let estimatedW: number | null = null;
-    if (readings && HEATED.has(situation)) {
+    if (readings && heated) {
       const load = estimateRadiatorLoad(readings, (r) =>
         {
           const zone = zonesById.get(r.zoneId);
@@ -468,7 +547,7 @@ export async function GET(request: NextRequest) {
     // le quart d'heure, à tour de rôle, jusqu'à un quart d'heure resté sous 40 A. Indépendant de
     // `LOAD_SHEDDING_MODE` (l'estimation reste en observation) ; respecté par `heating-reset`.
     let measuredShedZone: string | null = null;
-    if (measure && HEATED.has(situation)) {
+    if (measure && heated) {
       const prevShed = await readShedState();
       const wasMeasured = measuredShedActive(prevShed, now);
       if (measuredFloorShed(measure, wasMeasured)) {
@@ -583,6 +662,8 @@ export async function GET(request: NextRequest) {
           await setDeviceMode(did, mode);
           if (mode !== expected) {
             actions.push(`${device.name}: eco (délesté, au lieu de ${expected})`);
+          } else if (earlyApplied.has(zone.id) && PREHEAT_GAP_SITUATIONS.has(situation)) {
+            actions.push(`${device.name}: pré-chauffage confort anticipé (selon l'écart)`);
           } else {
             const label = LABEL[situation];
             actions.push(label.startsWith("(") ? `${device.name}: ${mode} ${label}` : `${device.name}: ${label}`);
@@ -604,7 +685,7 @@ export async function GET(request: NextRequest) {
         if (boost) {
           // Consigne temporaire en cours : tenue à la place de celle de la zone, jamais ramenée.
           await holdBoost(did, device.name, zone, boost);
-        } else if (HEATED.has(situation) && reading && setpointsAboveZone(reading.attrs, effectiveZone(zone, did))) {
+        } else if (heated && reading && setpointsAboveZone(reading.attrs, effectiveZone(zone, did))) {
           const target = effectiveZone(zone, did);
           try {
             await setDeviceTemperatures(did, target.cftTemp!, target.ecoTemp!);
@@ -699,6 +780,16 @@ export async function GET(request: NextRequest) {
       ).catch((e) => console.error("[heating-automation] alerte:", e instanceof Error ? e.message : e));
     }
 
+    // Journal des températures des pièces (`lib/heating-temps.ts`), pour mesurer la vitesse de
+    // montée : radiateurs tenus à la main ou zone délestée, hors mesure. Ne lève jamais.
+    if (readings) {
+      const held = new Set<string>([...lockedDevices, ...Object.keys(overrides)]);
+      for (const r of readings) if (shedZones.has(r.zoneId)) held.add(r.did);
+      await appendTempsEntry(
+        tempsEntry({ at: now, situation, outdoorC: await readCachedOutdoorTemperature(), readings, held }),
+      );
+    }
+
     // Détection du départ, en observation : après la pose des modes, rien n'en revient vers le
     // chauffage. Fenêtre de 5 h à D + 30 min, disjointe de celle du relevé de la porte.
     const departure = await runDepartureObservation({
@@ -737,6 +828,7 @@ export async function GET(request: NextRequest) {
       estimatedLoadW: estimatedW,
       capW: ELECTRICAL_BUDGET.radiatorCapW,
       sheddingMode: LOAD_SHEDDING_MODE,
+      preheatGap: { mode: PREHEAT_GAP_MODE, zones: preheatReport },
       shedZones: [...shedZones],
       measuredShedZone,
       observedShedZones: observedShed,

@@ -13,6 +13,7 @@ import {
   getSummerMode,
 } from "@/lib/heatzy";
 import { resetTarget } from "@/lib/heating-schedule";
+import { earlyComfortZones } from "@/lib/heating-preheat-state";
 import { getActiveBookings } from "@/lib/bookings";
 import { withStayHours } from "@/lib/stay-hours";
 import { sendHeatingAlert } from "@/lib/alerts";
@@ -75,6 +76,9 @@ export async function GET(request: NextRequest) {
     const boosts = activeOverrides(allBoosts, new Date());
     // Zones délestées par `heating-automation` ce quart d'heure : le reset ne les rallume pas.
     const shedZones = new Set(activeShedZones(shedState, new Date()));
+    // Zones parties en confort par la préchauffe selon l'écart (mode `active`) : le reset de 12 h 12
+    // ne les remet pas en éco.
+    const earlyZones = await earlyComfortZones(today);
 
     // Le mode et le statut « occupé » de chaque radiateur viennent de `resetTarget` : un jour
     // d'arrivée compte comme occupé dès 12 h, pour ne plus couper le préchauffage aux passages
@@ -97,7 +101,7 @@ export async function GET(request: NextRequest) {
         }
 
         try {
-          const target = resetTarget(activeBookings, today, currentHour, zone, device, minute);
+          const target = resetTarget(activeBookings, today, currentHour, zone, device, minute, earlyZones.has(zone.id));
           const isOccupied = target.occupied;
           const targetMode =
             shedZones.has(zone.id) && (target.mode === "cft" || target.mode === "presence") ? "eco" : target.mode;
