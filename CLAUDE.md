@@ -1313,7 +1313,8 @@ Après la coupure du 8→9/12 (12 kVA dépassés). Fiche d'installation et de re
 « Barbusse — délestage du ballon 300 L : achats et installation ».
 
 - **Au tableau, sans le site** : un Shelly Pro 3EM (192.168.1.105, profil triphasé) mesure la maison
-  (voie A), la rangée des deux ballons avant son différentiel 63 A (B ; le thermo = B − C) et le
+  (voie A), la rangée du bas avant son différentiel 63 A (B : les deux ballons, mais aussi l'entrée, la box,
+  les lave-linge et sèche-linge ; B − C n'est **pas** le thermo seul, 25/12/2026) et le
   300 L (C). Son script coupe le 300 L par l'add-on (`switch:100`) et un contacteur **2NF** au-delà
   de **45 A pendant 2 s**, le rend sous 30 A pendant 2 min après au moins 5 min ; relais fermé au plus
   30 min sans réarmement. Shelly en panne ⇒ 300 L alimenté. Le script n'est **pas** dans le dépôt

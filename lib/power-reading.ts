@@ -4,7 +4,9 @@
  *
  * Le Shelly envoie chaque minute (`POST /api/power/reading`, script v2) :
  * - `a` : courant de la voie A, la maison entière, en A ;
- * - `b` : la rangée des deux ballons (avant son différentiel 63 A) ; `b − c` = le thermo ;
+ * - `b` : la rangée du bas (avant son différentiel 63 A) : les deux ballons, mais aussi
+ *   l'électricité de l'entrée, la box internet, les lave-linge et les sèche-linge (précision de
+ *   l'hôte du 25/12/2026) ; `b − c` n'est donc **pas** le thermo seul ;
  * - `c` : le ballon de 300 L (en sortie du contacteur) ;
  * - `peakA` : la pointe de la voie A depuis l'envoi précédent (relevée chaque seconde) ;
  * - `shed` : le relais de l'add-on est fermé **pour surcharge**, donc le 300 L est délesté ;

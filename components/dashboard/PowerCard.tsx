@@ -11,7 +11,7 @@ import { EVENT_LABELS, formatA, type PowerDay, type PowerEvent } from "@/lib/pow
  * Couleurs : la rampe Tailwind brute porte l'information (seuils), comme l'occupation.
  */
 interface PowerData {
-  live: { a: number; thermoA: number; c: number; shed: boolean; vacant: boolean; at: string; fresh: boolean } | null;
+  live: { a: number; rowA: number; c: number; shed: boolean; vacant: boolean; at: string; fresh: boolean } | null;
   peak15A: number | null;
   risk: { source: "fallback" | "measured"; reasons: string[]; since: string } | null;
   floorShed: string[];
@@ -121,7 +121,7 @@ export default function PowerCard() {
           <div className="mt-2 flex items-baseline gap-3">
             <span className={`text-3xl font-bold ${level!.text}`}>{formatA(live.a)} A</span>
             <span className="text-sm text-gray-600">
-              dont thermo {formatA(live.thermoA)} A · ballon 300 L {formatA(live.c)} A
+              dont ballon 300 L {formatA(live.c)} A · thermo, buanderie et entrée {formatA(live.rowA)} A
             </span>
           </div>
           <div className="relative mt-3 h-3 rounded-full bg-gray-100" aria-hidden="true">

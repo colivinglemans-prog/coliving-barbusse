@@ -57,7 +57,7 @@ describe("GET /api/dashboard/heating/power", () => {
   it("mesure fraîche : la plus récente, le thermo = B − C, la pointe du quart d'heure", async () => {
     h.readings = [reading(3, 40), reading(0, 38.5, 13.2, 11.9, true)];
     const body = await call();
-    expect(body.live).toMatchObject({ a: 38.5, thermoA: 1.3, c: 11.9, shed: true, fresh: true });
+    expect(body.live).toMatchObject({ a: 38.5, rowA: 1.3, c: 11.9, shed: true, fresh: true });
     expect(body.peak15A).toBe(40);
     expect(body.today).toMatchObject({ maxA: 46.2, shedMinutes: 6 });
     expect(body.events).toHaveLength(1);

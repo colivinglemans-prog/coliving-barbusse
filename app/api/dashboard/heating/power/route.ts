@@ -53,7 +53,9 @@ export async function GET(request: NextRequest) {
     {
       live: last && {
         a: last.a,
-        thermoA: Math.max(0, Math.round((last.b - last.c) * 100) / 100),
+        // Rangée du bas hors 300 L : thermo, mais aussi entrée, box, lave-linge et sèche-linge
+        // (précision de l'hôte du 25/12/2026) — jamais « le thermo » seul.
+        rowA: Math.max(0, Math.round((last.b - last.c) * 100) / 100),
         c: last.c,
         shed: last.shed,
         vacant: last.vacant === true,
