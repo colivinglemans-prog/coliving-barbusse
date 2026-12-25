@@ -943,6 +943,7 @@ tout ce qui dépend de l'heure. Sans accord, **rien ne change** (tests de non-r�
 
 Rapport Google Search Console (requêtes, clics, impressions, position, pages, pays, appareils)
 dessiné par `SearchConsoleDashboard` du socle **v3.16.0**, le même écran que chez Albiez.
+Périodes : 7 jours (depuis le socle v4.7.0, 2026-12-25), 28 jours, 3 mois et 12 mois.
 - **Admin seulement** : `guard.denyNonAdmin` dans `app/api/dashboard/seo/route.ts`, et hors de
   la liste blanche du viewer dans `proxy.ts`.
 - Variables d'environnement `GOOGLE_SERVICE_ACCOUNT_JSON` (clé du compte de service, collée
