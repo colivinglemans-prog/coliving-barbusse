@@ -23,6 +23,11 @@ export interface RoomTemp {
   cftC: number | null;
   /** Radiateur tenu à la main (override, verrou) ou zone délestée : hors mesure de vitesse. */
   held?: boolean;
+  /**
+   * `derog_mode` lu (3 = mode présence : `mode` est alors le palier, `cft` si quelqu'un est
+   * détecté). Depuis le 25/12/2026, pour observer les chambres restées vides (`roomPresence`).
+   */
+  derog?: number;
 }
 
 export interface TempsEntry {
@@ -53,6 +58,7 @@ export function tempsEntry(input: {
       mode: r.online && r.attrs && typeof r.attrs.mode === "string" ? r.attrs.mode : null,
       cftC: r.online && r.attrs ? tenth(r.attrs.cft_temp) : null,
       ...(input.held.has(r.did) && { held: true }),
+      ...(r.online && r.attrs && typeof r.attrs.derog_mode === "number" && { derog: r.attrs.derog_mode }),
     })),
   };
 }
@@ -166,6 +172,64 @@ export function zoneRates(entries: readonly TempsEntry[]): Record<string, { rate
     const mid = Math.floor(recent.length / 2);
     const median = recent.length % 2 === 1 ? recent[mid] : (recent[mid - 1] + recent[mid]) / 2;
     out[zoneId] = { rateCPerH: Math.round(median * 100) / 100, runs: runs.length };
+  }
+  return out;
+}
+
+/** Deux relevés plus rapprochés que ça (double passage de cron) n'en font qu'un. */
+const MIN_STEP_MS = 10 * 60_000;
+
+export interface RoomPresenceDay {
+  /** Relevés en mode présence dont le précédent l'était déjà (palier à jour). */
+  readable: number;
+  /** Parmi eux, palier `cft` : quelqu'un détecté. */
+  present: number;
+  /** Décompte des paliers lus (`cft`, `cft1`, `cft2`, `eco`…). */
+  tiers: Record<string, number>;
+  /** Premier et dernier relevé avec présence (ISO). */
+  firstSeen?: string;
+  lastSeen?: string;
+}
+
+/**
+ * Chambres restées vides (décision de l'hôte du 25/12/2026, observation seulement) : par radiateur
+ * et par jour de Paris, les relevés en mode présence et ceux où quelqu'un est détecté.
+ *
+ * - un relevé ne compte que si le **précédent** du même radiateur était déjà en mode présence :
+ *   `setDeviceMode("presence")` ne remet pas le palier à jour, et le premier relevé après le confort
+ *   (7 h, arrivée, fin d'override ou de délestage) lirait encore `cft` (relecture Fable) ;
+ * - un relevé à moins de 10 min du précédent est ignoré (double passage) ;
+ * - seuls les relevés d'une maison occupée comptent.
+ *
+ * « Jamais lisible » (aucun relevé) n'est pas « sans présence ». Fonction pure.
+ */
+export function roomPresence(
+  entries: readonly TempsEntry[],
+  range: { from?: string; to?: string } = {},
+): Record<string, Record<string, RoomPresenceDay>> {
+  const chrono = [...entries].sort((a, b) => a.at.localeCompare(b.at));
+  const out: Record<string, Record<string, RoomPresenceDay>> = {};
+  const prev = new Map<string, { t: number; derog: number | undefined }>();
+  for (const e of chrono) {
+    const t = Date.parse(e.at);
+    const day = new Date(t).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    for (const r of e.rooms) {
+      const before = prev.get(r.did);
+      if (before && t - before.t < MIN_STEP_MS) continue;
+      prev.set(r.did, { t, derog: r.derog });
+      if (e.situation !== "occupied") continue;
+      if ((range.from && day < range.from) || (range.to && day > range.to)) continue;
+      const days = (out[r.did] ??= {});
+      const d = (days[day] ??= { readable: 0, present: 0, tiers: {} });
+      if (r.derog !== 3 || before?.derog !== 3 || r.mode === null) continue;
+      d.readable += 1;
+      d.tiers[r.mode] = (d.tiers[r.mode] ?? 0) + 1;
+      if (r.mode === "cft") {
+        d.present += 1;
+        d.firstSeen ??= e.at;
+        d.lastSeen = e.at;
+      }
+    }
   }
   return out;
 }

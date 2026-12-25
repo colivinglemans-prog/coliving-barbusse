@@ -48,8 +48,11 @@ export interface ColdestRoom {
   c: number;
 }
 
-/** Radiateurs pris en compte par la préchauffe selon l'écart (voir `coldestRoom`). */
-function countedDevices(zone: Pick<HeatzyZone, "devices">, excluded: ReadonlySet<string>): Set<string> {
+/**
+ * Radiateurs pris en compte par la préchauffe selon l'écart (voir `coldestRoom`) et par le confort
+ * du soir d'arrivée (`lib/heating-evening.ts`).
+ */
+export function countedDevices(zone: Pick<HeatzyZone, "devices">, excluded: ReadonlySet<string>): Set<string> {
   return new Set(
     zone.devices
       .filter((d) => d.alerts !== false && d.unpaired !== true && d.preheatIgnore !== true && !excluded.has(d.did))

@@ -5,6 +5,8 @@ import { expectedHeatingMode, getHeatingRules, heatingSituation, todayAgreedHour
 import { earlyComfortZones, readPreheatMemo, readPreheatReport } from "@/lib/heating-preheat-state";
 import { PREHEAT_GAP, PREHEAT_GAP_MODE } from "@/lib/heating-preheat";
 import { readZoneRatesCached } from "@/lib/heating-temps";
+import { EVENING_CFT, EVENING_CFT_MODE } from "@/lib/heating-evening";
+import { readEveningMemo } from "@/lib/heating-evening-state";
 import { withStayHours } from "@/lib/stay-hours";
 import { getBookingsWithArchive } from "@/lib/bookings";
 import type { HeatzyDevice, HeatzyDeviceAlert } from "@/lib/types";
@@ -276,7 +278,22 @@ export async function GET(request: NextRequest) {
       rates: Object.entries(rates).map(([zone, r]) => `${labelOf.get(zone) ?? zone} : ${fr(r.rateCPerH)} °C/h (${r.runs} montée(s))`),
     };
 
-    return NextResponse.json({ zones, alertCount, occupied, summerMode, load, loadHistory, preheatGap, ...finalRules, serverTime: `${todayParis()} ${currentHour}h (Paris)` });
+    // Confort du soir d'arrivée (25/12/2026) : pièces gardées et libérées, le soir d'une arrivée.
+    let eveningCft: { mode: "observe" | "active"; thresholdC: number; kept: string[]; released: string[] } | null = null;
+    if (occupied && activeBookings.some((b) => b.arrival === today && b.departure > today)) {
+      const memo = await readEveningMemo(today);
+      if (memo && (memo.kept.length > 0 || memo.released.length > 0)) {
+        const nameOf = new Map(config.zones.flatMap((z) => z.devices.map((d) => [d.did, d.name] as const)));
+        eveningCft = {
+          mode: EVENING_CFT_MODE,
+          thresholdC: EVENING_CFT.thresholdC,
+          kept: memo.kept.map((did) => nameOf.get(did) ?? did),
+          released: memo.released.map((did) => nameOf.get(did) ?? did),
+        };
+      }
+    }
+
+    return NextResponse.json({ zones, alertCount, occupied, summerMode, load, loadHistory, preheatGap, eveningCft, ...finalRules, serverTime: `${todayParis()} ${currentHour}h (Paris)` });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });

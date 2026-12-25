@@ -39,6 +39,7 @@ interface HeatingData {
   agreedRule?: string;
   /** Préchauffe selon l'écart (25/12/2026) : zones parties ou en attente, vitesses mesurées. */
   preheatGap?: { mode: "observe" | "active"; defaultRateCPerH: number; lines: string[]; rates: string[] };
+  eveningCft?: { mode: "observe" | "active"; thresholdC: number; kept: string[]; released: string[] } | null;
   /** Charge estimée des radiateurs au dernier passage de l'automatisation (délestage). */
   load?: {
     totalW: number;
@@ -515,6 +516,20 @@ export default function HeatingPage() {
                   <div className="ml-3 text-blue-500">
                     Vitesse mesurée (retenue : {data.preheatGap.defaultRateCPerH} °C/h) : {data.preheatGap.rates.join(" · ")}
                   </div>
+                )}
+              </div>
+            )}
+            {data.eveningCft && (
+              <div className="text-sm text-blue-600 mt-1">
+                Soir d&apos;arrivée{data.eveningCft.mode === "observe" ? " (en observation, non appliqué)" : ""} :
+                {data.eveningCft.kept.length > 0 && (
+                  <div className="ml-3">
+                    {data.eveningCft.mode === "observe" ? "Resteraient" : "Gardées"} en confort sous {data.eveningCft.thresholdC} °C :{" "}
+                    {data.eveningCft.kept.join(", ")}
+                  </div>
+                )}
+                {data.eveningCft.released.length > 0 && (
+                  <div className="ml-3">Repassées en présence : {data.eveningCft.released.join(", ")}</div>
                 )}
               </div>
             )}

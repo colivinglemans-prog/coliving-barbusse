@@ -53,7 +53,7 @@
       "devices": [
         { "did": "9haSs9xp64nwJDwZm91vRm", "name": "Chambre 7", "defaultMode": "fro" },
         { "did": "3rva2tiYKhRiut270ompxf", "name": "Chambre 8", "defaultMode": "fro" },
-        { "did": "Bf4Zgcjr7A6wJeJzCMZlMf", "name": "Chambre 9", "defaultMode": "fro" }
+        { "did": "Bf4Zgcjr7A6wJeJzCMZlMf", "name": "Chambre 9", "defaultMode": "fro", "preheatIgnore": true }
       ]
     }
   ],

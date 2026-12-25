@@ -20,6 +20,15 @@ import { expectedHeatingMode, preheatHours, resetTarget, type HeatingSituation }
 import { alreadyInComfort, minuteLabel, PREHEAT_GAP_MODE, PREHEAT_GAP_SITUATIONS, preheatDecision } from "@/lib/heating-preheat";
 import { readPreheatMemo, savePreheatMemo, savePreheatReport, type PreheatReportLine } from "@/lib/heating-preheat-state";
 import { appendTempsEntry, tempsEntry } from "@/lib/heating-temps";
+import {
+  deviceMode,
+  EVENING_CFT,
+  EVENING_CFT_MODE,
+  eveningComfortDecision,
+  inEveningWindow,
+  type EveningRoom,
+} from "@/lib/heating-evening";
+import { readEveningMemo, saveEveningMemo } from "@/lib/heating-evening-state";
 import { readCachedOutdoorTemperature } from "@/lib/weather";
 import { activeOverrides, overrideEndLabel, overridesToRelease } from "@/lib/heating-overrides";
 import { boostNotApplied, zoneWithBoost } from "@/lib/heating-boosts";
@@ -465,6 +474,73 @@ export async function GET(request: NextRequest) {
     );
     const zonesById = new Map<string, HeatzyZone>(config.zones.map((z) => [z.id, z]));
 
+    // ─── Confort du soir d'arrivée (décision de l'hôte du 25/12/2026, `lib/heating-evening.ts`) ───
+    // Le jour d'une arrivée, une pièce encore sous 18 °C reste en confort au lieu de la présence
+    // (15 °C tant que personne n'y entre), jusqu'à deux passages à 18 °C ou plus. En `observe` :
+    // calculé et mémorisé, rien n'est appliqué. Isolé : une erreur laisse la présence partout.
+    let eveningKept = new Set<string>();
+    let eveningReleasedNames: string[] = [];
+    try {
+      const arrivalToday = allBookings.some((b) => b.arrival === today && b.departure > today);
+      const checkInHour = preheatHours(allBookings, today).checkIn;
+      const zonesInWindow = config.zones.filter((zone) =>
+        inEveningWindow({
+          zoneSituation: expectedHeatingMode(allBookings, today, currentHour, zone, minute).situation,
+          zoneMode: zoneModes.get(zone.id) ?? null,
+          arrivalToday,
+          checkInHour,
+          hour: currentHour,
+        }),
+      );
+      if (zonesInWindow.length > 0) {
+        const memo = await readEveningMemo(today);
+        if (memo !== null) {
+          const excluded = new Set<string>([...lockedDevices, ...Object.keys(overrides)]);
+          if (readings === null) {
+            // Radiateurs illisibles : rien de nouveau, les pièces gardées le restent (mémoire intacte).
+            const allowed = new Set(zonesInWindow.flatMap((z) => z.devices.map((d) => d.did)));
+            eveningKept = new Set(memo.kept.filter((did) => allowed.has(did) && !excluded.has(did)));
+          } else {
+            const d = eveningComfortDecision({ zonesInWindow, readings, excluded, memo });
+            eveningKept = d.kept;
+            const fr = (r: EveningRoom) => `${r.name} (${String(r.c).replace(".", ",")} °C)`;
+            const observing = EVENING_CFT_MODE !== "active";
+            let saved = true;
+            if (d.changed) {
+              try {
+                await saveEveningMemo(today, d.memo);
+              } catch (e) {
+                saved = false;
+                // Libération non enregistrée : la pièce reste en confort, retentée au passage suivant.
+                for (const r of d.newlyReleased) eveningKept.add(r.did);
+                actions.push(`Soir d'arrivée : mémoire non enregistrée (${e instanceof Error ? e.message : "erreur"})`);
+              }
+            }
+            if (d.newlyKept.length > 0) {
+              actions.push(
+                observing
+                  ? `Soir d'arrivée (observation, non appliqué) : resteraient en confort sous ${EVENING_CFT.thresholdC} °C : ${d.newlyKept.map(fr).join(", ")}`
+                  : `Soir d'arrivée : gardées en confort sous ${EVENING_CFT.thresholdC} °C : ${d.newlyKept.map(fr).join(", ")}`,
+              );
+            }
+            if (saved && d.newlyReleased.length > 0) {
+              actions.push(
+                `Soir d'arrivée${observing ? " (observation)" : ""} : ${d.newlyReleased.map(fr).join(", ")} à ${EVENING_CFT.thresholdC} °C, ${observing ? "repasseraient" : "repassent"} en présence`,
+              );
+            }
+            const nameOf = new Map(config.zones.flatMap((z) => z.devices.map((dv) => [dv.did, dv.name] as const)));
+            eveningReleasedNames = d.memo.released.map((did) => nameOf.get(did) ?? did);
+          }
+        }
+      }
+    } catch (e) {
+      console.error("[heating-automation] soir d'arrivée:", e);
+      eveningKept = new Set();
+      actions.push(`Soir d'arrivée en erreur, présence partout (${e instanceof Error ? e.message : "erreur"})`);
+    }
+    /** Pièces tenues en confort le soir d'arrivée à ce passage (mode `active` seulement). */
+    const eveningApplied = EVENING_CFT_MODE === "active" ? eveningKept : new Set<string>();
+
     const sheddingActive = LOAD_SHEDDING_MODE === "active";
     let shed: ShedState | null = null;
     let observedShed: string[] = [];
@@ -475,7 +551,7 @@ export async function GET(request: NextRequest) {
           const zone = zonesById.get(r.zoneId);
           // Un radiateur forcé (override du dashboard) chauffe selon le mode forcé, pas celui de sa
           // zone : un forçage confort pendant l'éco de la zone compte en confort (lot 1.4).
-          const mode = overrides[r.did]?.mode ?? zoneModes.get(r.zoneId) ?? null;
+          const mode = overrides[r.did]?.mode ?? deviceMode(zoneModes.get(r.zoneId) ?? null, r.did, eveningApplied);
           return expectedSetpoint(mode, r, zone ? effectiveZone(zone, r.did) : {});
         },
       );
@@ -627,10 +703,13 @@ export async function GET(request: NextRequest) {
 
     for (const zone of config.zones) {
       const expected = zoneModes.get(zone.id) ?? null;
-      const mode: HeatzyMode | null =
+      const zoneMode: HeatzyMode | null =
         expected !== null && shedZones.has(zone.id) && SHEDDABLE_MODES.has(expected) ? "eco" : expected;
       for (const device of zone.devices) {
         const did = device.did;
+        // Le délestage passe avant le confort du soir d'arrivée.
+        const shedNow = zoneMode !== expected;
+        const mode = shedNow ? zoneMode : deviceMode(zoneMode, did, eveningApplied);
 
         if (lockedDevices.has(did)) {
           actions.push(`${device.name}: ignoré (verrouillé)`);
@@ -665,10 +744,14 @@ export async function GET(request: NextRequest) {
 
         try {
           await setDeviceMode(did, mode);
-          if (mode !== expected) {
+          if (shedNow) {
             actions.push(`${device.name}: eco (délesté, au lieu de ${expected})`);
           } else if (earlyApplied.has(zone.id) && PREHEAT_GAP_SITUATIONS.has(situation)) {
             actions.push(`${device.name}: pré-chauffage confort anticipé (selon l'écart)`);
+          } else if (mode === "cft" && expected === "presence") {
+            const c = readingByDid.get(did)?.attrs?.cur_temp;
+            const shown = typeof c === "number" ? `${String(c / 10).replace(".", ",")} °C < ` : "sous ";
+            actions.push(`${device.name}: confort du soir d'arrivée (${shown}${EVENING_CFT.thresholdC} °C)`);
           } else {
             const label = LABEL[situation];
             actions.push(label.startsWith("(") ? `${device.name}: ${mode} ${label}` : `${device.name}: ${label}`);
@@ -788,7 +871,7 @@ export async function GET(request: NextRequest) {
     // Journal des températures des pièces (`lib/heating-temps.ts`), pour mesurer la vitesse de
     // montée : radiateurs tenus à la main ou zone délestée, hors mesure. Ne lève jamais.
     if (readings) {
-      const held = new Set<string>([...lockedDevices, ...Object.keys(overrides)]);
+      const held = new Set<string>([...lockedDevices, ...Object.keys(overrides), ...eveningApplied]);
       for (const r of readings) if (shedZones.has(r.zoneId)) held.add(r.did);
       await appendTempsEntry(
         tempsEntry({ at: now, situation, outdoorC: await readCachedOutdoorTemperature(), readings, held }),
@@ -834,6 +917,7 @@ export async function GET(request: NextRequest) {
       capW: ELECTRICAL_BUDGET.radiatorCapW,
       sheddingMode: LOAD_SHEDDING_MODE,
       preheatGap: { mode: PREHEAT_GAP_MODE, zones: preheatReport },
+      eveningCft: { mode: EVENING_CFT_MODE, kept: eveningKept.size, released: eveningReleasedNames.length },
       shedZones: [...shedZones],
       measuredShedZone,
       observedShedZones: observedShed,

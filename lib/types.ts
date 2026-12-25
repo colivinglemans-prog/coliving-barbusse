@@ -63,8 +63,10 @@ export interface HeatzyDeviceConfig {
    */
   alerts?: boolean;
   /**
-   * `true` : pièce écartée du calcul de la préchauffe selon l'écart (`lib/heating-preheat.ts`),
-   * pour qu'une pièce mal isolée ne fasse pas partir toute la zone à − 6 h. Les vérandas, 25/12/2026.
+   * `true` : pièce écartée du calcul de la préchauffe selon l'écart (`lib/heating-preheat.ts`)
+   * et du confort du soir d'arrivée (`lib/heating-evening.ts`), pour qu'une pièce mal isolée ou à
+   * la sonde douteuse ne pilote pas sa zone. Les vérandas et la chambre 9 (températures étranges,
+   * décision de l'hôte), 25/12/2026. Le radiateur suit sa zone comme avant.
    */
   preheatIgnore?: boolean;
   /** Puissance du radiateur en watts, pour l'estimation de charge (`lib/radiator-load.ts`). Défaut : 1 000 W (ACOVA Atoll LCD 1000). */
