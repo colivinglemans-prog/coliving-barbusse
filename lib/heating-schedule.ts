@@ -201,12 +201,24 @@ function staggered(
     const situation = heatingSituation(bookings, today, h);
     return { situation, mode: modeForSituation(situation, zone, h), hour: h };
   };
-  const now = evaluate(hour);
+  const result = pickStaggered(evaluate, hour, zone, minute);
   // Zone partie en confort par la préchauffe selon l'écart (`lib/heating-preheat.ts`) : confort
   // jusqu'à l'arrivée, à la place de l'hors-gel ou de l'éco du matin. Jamais un jour de rotation.
-  if (earlyComfort && (now.situation === "arrival-morning" || now.situation === "preheat-eco")) {
-    return { ...now, mode: "cft" };
+  // Appliqué au résultat **décalé** : sinon le 1er (+15) retombait en éco de 15 h 00 à 15 h 14,
+  // la maison étant déjà en `preheat-cft` et la zone encore en `preheat-eco` (relecture Fable).
+  if (earlyComfort && (result.situation === "arrival-morning" || result.situation === "preheat-eco")) {
+    return { ...result, mode: "cft" };
   }
+  return result;
+}
+
+function pickStaggered(
+  evaluate: (h: number) => ExpectedHeating & { hour: number },
+  hour: number,
+  zone: ZoneSchedule,
+  minute: number,
+): ExpectedHeating & { hour: number } {
+  const now = evaluate(hour);
   const stagger = zone.staggerMinutes ?? 0;
   if (stagger === 0) return now;
   const shifted = evaluate(zoneHour(hour, minute, stagger));

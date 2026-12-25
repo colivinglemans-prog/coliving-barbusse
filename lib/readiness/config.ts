@@ -16,7 +16,9 @@ import type { PassKind, Severity } from "@sejour/socle/lib/arrival-readiness/typ
 /**
  * `earliestCheckIn` (socle v3.26.0) : une `arrivalTime` antérieure à `checkIn` mais au moins égale
  * à « 08:00 » avance les passages noon / preheat / final. Posé parce que le chauffage suit
- * l'arrivée anticipée convenue (préchauffage A − 5 h / A − 2 h, `lib/heating-schedule.ts`) ;
+ * l'arrivée anticipée convenue (préchauffage A − 5 h / A − 2 h, `lib/heating-schedule.ts` ; une zone
+ * peut partir en confort dès A − 6 h selon l'écart, `lib/heating-preheat.ts`, et la sonde l'attend
+ * alors en confort au passage de 12 h 30, `earlyComfort` dans `lib/readiness/heating-probe.ts`) ;
  * « 08:00 » est aussi la borne basse d'une arrivée anticipée saisissable (`AGREED_RANGE`,
  * `lib/stay-hours-rules.ts`).
  */

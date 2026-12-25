@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alreadyInComfort,
   coldestRoom,
   comfortStartMinute,
   minuteLabel,
@@ -70,6 +71,34 @@ describe("comfortStartMinute — arrivée à 17 h, 1 °C/h, 30 min de marge", ()
   it("libellé", () => {
     expect(minuteLabel(11 * 60)).toBe("11 h");
     expect(minuteLabel(11 * 60 + 5)).toBe("11 h 05");
+  });
+});
+
+describe("alreadyInComfort — repli quand la mémoire est illisible (relecture Fable)", () => {
+  const z = zone("dernier", ["c7", "c8", "c9"]);
+  const inMode = (did: string, mode: string, extra: Partial<RadiatorReading> = {}): RadiatorReading => ({
+    did,
+    name: did,
+    zoneId: "dernier",
+    online: true,
+    attrs: { cur_temp: 120, mode, cft_temp: 200 },
+    ...extra,
+  });
+
+  it("une chambre verrouillée en hors-gel n'empêche pas de reconnaître la zone partie", () => {
+    const r = [inMode("c7", "fro"), inMode("c8", "cft"), inMode("c9", "cft")];
+    expect(alreadyInComfort(z, r, new Set(["c7"]))).toBe(true);
+  });
+
+  it("cft1 / cft2 comptent comme confort ; un override en confort ne compte pas", () => {
+    expect(alreadyInComfort(z, [inMode("c8", "cft2")], new Set())).toBe(true);
+    expect(alreadyInComfort(z, [inMode("c8", "cft"), inMode("c9", "eco")], new Set(["c8"]))).toBe(false);
+  });
+
+  it("zone en éco, hors ligne ou d'une autre zone : non", () => {
+    expect(alreadyInComfort(z, [inMode("c8", "eco"), inMode("c9", "fro")], new Set())).toBe(false);
+    expect(alreadyInComfort(z, [inMode("c8", "cft", { online: false })], new Set())).toBe(false);
+    expect(alreadyInComfort(z, [inMode("c8", "cft", { zoneId: "1er" })], new Set())).toBe(false);
   });
 });
 
@@ -175,6 +204,18 @@ describe("expectedHeatingMode / resetTarget avec une zone partie en confort", ()
   it("jour de rotation : éco inchangé, même avec l'option (décision de l'hôte)", () => {
     expect(expectedHeatingMode(rotation, TODAY, 12, z, 0, true).mode).toBe("eco");
     expect(resetTarget(rotation, TODAY, 12, z, { defaultMode: "fro" }, 12, true).mode).toBe("eco");
+  });
+
+  it("1er étage (+15 min) parti en confort : confort sans trou de 15 h 00 à 15 h 14 (relecture Fable)", () => {
+    const first = { staggerMinutes: 15 };
+    for (const [h, m] of [[14, 54], [15, 0], [15, 9], [15, 14], [15, 24]] as const) {
+      expect(expectedHeatingMode(arrival, TODAY, h, first, m, true).mode).toBe("cft");
+      expect(resetTarget(arrival, TODAY, h, first, { defaultMode: "fro" }, m, true).mode).toBe("cft");
+    }
+    // Sans l'option : le retard d'un quart d'heure du 1er reste (éco à 15 h 09).
+    expect(expectedHeatingMode(arrival, TODAY, 15, first, 9).mode).toBe("eco");
+    // Dernier étage (−15) : confort aussi juste avant 15 h.
+    expect(expectedHeatingMode(arrival, TODAY, 14, { staggerMinutes: -15 }, 50, true).mode).toBe("cft");
   });
 
   it("reset de 12 h 12 : ne remet pas en éco une zone partie à 11 h", () => {

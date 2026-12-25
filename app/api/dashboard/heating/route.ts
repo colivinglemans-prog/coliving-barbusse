@@ -4,7 +4,7 @@ import { activeOverrides } from "@/lib/heating-overrides";
 import { expectedHeatingMode, getHeatingRules, heatingSituation, todayAgreedHours } from "@/lib/heating-schedule";
 import { earlyComfortZones, readPreheatMemo, readPreheatReport } from "@/lib/heating-preheat-state";
 import { PREHEAT_GAP, PREHEAT_GAP_MODE } from "@/lib/heating-preheat";
-import { readTempsEntries, zoneRates } from "@/lib/heating-temps";
+import { readZoneRatesCached } from "@/lib/heating-temps";
 import { withStayHours } from "@/lib/stay-hours";
 import { getBookingsWithArchive } from "@/lib/bookings";
 import type { HeatzyDevice, HeatzyDeviceAlert } from "@/lib/types";
@@ -247,27 +247,33 @@ export async function GET(request: NextRequest) {
 
     // Préchauffe selon l'écart (25/12/2026) : zones parties ou en attente au dernier passage, et la
     // vitesse de montée mesurée par zone (journal des températures), à comparer aux 1 °C/h retenus.
-    const [preheatMemo, preheatReport, temps] = await Promise.all([
+    const [preheatMemo, preheatReport, rates] = await Promise.all([
       readPreheatMemo(today),
       readPreheatReport(today),
-      readTempsEntries(),
+      readZoneRatesCached(),
     ]);
     const labelOf = new Map(config.zones.map((z) => [z.id, z.label]));
-    const rates = zoneRates(temps);
+    const observing = PREHEAT_GAP_MODE !== "active";
+    const fr = (n: number) => String(n).replace(".", ",");
+    // Lignes affichées seulement avant l'arrivée : le compte rendu (24 h) n'a plus d'objet ensuite.
+    const beforeArrival = situation === "arrival-morning" || situation === "preheat-eco" || situation === "preheat-cft";
     const preheatGap = {
       mode: PREHEAT_GAP_MODE,
       defaultRateCPerH: PREHEAT_GAP.rateCPerH,
-      lines: (preheatReport?.lines ?? []).map((l) => {
+      lines: (beforeArrival ? (preheatReport?.lines ?? []) : []).map((l) => {
         const label = labelOf.get(l.zone) ?? l.zone;
         const started = preheatMemo?.[l.zone];
         if (started) {
           const at = new Date(started.startedAt).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
-          return `${label} : confort depuis ${at} (${started.coldest} à ${started.coldestC} °C, écart ${started.gapC} °C)`;
+          const why = `${started.coldest} à ${fr(started.coldestC)} °C, écart ${fr(started.gapC)} °C`;
+          return observing ? `${label} : serait en confort depuis ${at} (${why})` : `${label} : confort depuis ${at} (${why})`;
         }
-        if (l.kind === "wait") return `${label} : confort à ${l.startAt} (${l.coldest}, écart ${l.gapC} °C)`;
-        return `${label} : ${l.kind}`;
+        if (l.kind === "wait") {
+          return `${label} : ${observing ? "passerait" : "passe"} en confort à ${l.startAt} (${l.coldest ?? "?"}, écart ${l.gapC !== undefined ? fr(l.gapC) : "?"} °C)`;
+        }
+        return `${label} : départ en confort non enregistré`;
       }),
-      rates: Object.entries(rates).map(([zone, r]) => `${labelOf.get(zone) ?? zone} : ${String(r.rateCPerH).replace(".", ",")} °C/h (${r.runs} montée(s))`),
+      rates: Object.entries(rates).map(([zone, r]) => `${labelOf.get(zone) ?? zone} : ${fr(r.rateCPerH)} °C/h (${r.runs} montée(s))`),
     };
 
     return NextResponse.json({ zones, alertCount, occupied, summerMode, load, loadHistory, preheatGap, ...finalRules, serverTime: `${todayParis()} ${currentHour}h (Paris)` });

@@ -17,7 +17,7 @@ import {
   readRadiators,
 } from "@/lib/heatzy";
 import { expectedHeatingMode, preheatHours, resetTarget, type HeatingSituation } from "@/lib/heating-schedule";
-import { minuteLabel, PREHEAT_GAP_MODE, PREHEAT_GAP_SITUATIONS, preheatDecision } from "@/lib/heating-preheat";
+import { alreadyInComfort, minuteLabel, PREHEAT_GAP_MODE, PREHEAT_GAP_SITUATIONS, preheatDecision } from "@/lib/heating-preheat";
 import { readPreheatMemo, savePreheatMemo, savePreheatReport, type PreheatReportLine } from "@/lib/heating-preheat-state";
 import { appendTempsEntry, tempsEntry } from "@/lib/heating-temps";
 import { readCachedOutdoorTemperature } from "@/lib/weather";
@@ -390,17 +390,19 @@ export async function GET(request: NextRequest) {
     // En `observe` : calculé et journalisé, rien n'est appliqué.
     const earlyZones = new Set<string>();
     const preheatReport: PreheatReportLine[] = [];
-    {
+    const frC = (n: number) => String(n).replace(".", ",");
+    // Isolé du pilotage : une erreur inattendue ici (mémoire mal formée…) ne fait jamais échouer
+    // le passage ; les zones déjà reconnues comme parties le restent (relecture Fable).
+    try {
       const checkInHour = preheatHours(allBookings, today).checkIn;
       const minuteOfDay = currentHour * 60 + minute;
       const excludedForPreheat = new Set<string>([...lockedDevices, ...Object.keys(overrides)]);
       const zoneSituation = (zone: HeatzyZone) => expectedHeatingMode(allBookings, today, currentHour, zone, minute).situation;
       if (preheatMemo === null) {
-        // Mémoire illisible : une zone dont les radiateurs sont déjà en confort y reste.
+        // Mémoire illisible : une zone dont un radiateur retenu est déjà en confort y reste.
         for (const zone of config.zones) {
           if (!PREHEAT_GAP_SITUATIONS.has(zoneSituation(zone))) continue;
-          const own = (readings ?? []).filter((r) => r.zoneId === zone.id && r.online && r.attrs);
-          if (own.length > 0 && own.every((r) => r.attrs!.mode === "cft")) earlyZones.add(zone.id);
+          if (alreadyInComfort(zone, readings ?? [], excludedForPreheat)) earlyZones.add(zone.id);
         }
       } else {
         const next = { ...preheatMemo };
@@ -420,11 +422,11 @@ export async function GET(request: NextRequest) {
             earlyZones.add(zone.id);
             preheatReport.push({ zone: zone.id, kind: "keep" });
           } else if (d.kind === "wait") {
-            preheatReport.push({ zone: zone.id, kind: "wait", startAt: minuteLabel(d.startMinute), coldest: `${d.coldest.name} ${d.coldest.c} °C`, gapC: d.gapC });
+            preheatReport.push({ zone: zone.id, kind: "wait", startAt: minuteLabel(d.startMinute), coldest: `${d.coldest.name} ${frC(d.coldest.c)} °C`, gapC: d.gapC });
           } else if (d.kind === "start") {
             next[zone.id] = d.entry;
-            starting.push({ zone, text: `${d.coldest.name} à ${d.coldest.c} °C, écart ${d.entry.gapC} °C` });
-            preheatReport.push({ zone: zone.id, kind: "start", coldest: `${d.coldest.name} ${d.coldest.c} °C`, gapC: d.entry.gapC });
+            starting.push({ zone, text: `${d.coldest.name} à ${frC(d.coldest.c)} °C, écart ${frC(d.entry.gapC)} °C` });
+            preheatReport.push({ zone: zone.id, kind: "start", coldest: `${d.coldest.name} ${frC(d.coldest.c)} °C`, gapC: d.entry.gapC });
           }
         }
         if (starting.length > 0) {
@@ -444,6 +446,9 @@ export async function GET(request: NextRequest) {
           }
         }
       }
+    } catch (e) {
+      console.error("[heating-automation] préchauffe selon l'écart:", e);
+      actions.push(`Préchauffe selon l'écart en erreur, les zones non traitées gardent les heures fixes (${e instanceof Error ? e.message : "erreur"})`);
     }
     if (preheatReport.length > 0) await savePreheatReport(today, preheatReport);
     /** Zones tenues en confort par la préchauffe selon l'écart à ce passage (mode `active`). */

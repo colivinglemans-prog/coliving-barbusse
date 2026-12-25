@@ -48,6 +48,33 @@ export interface ColdestRoom {
   c: number;
 }
 
+/** Radiateurs pris en compte par la préchauffe selon l'écart (voir `coldestRoom`). */
+function countedDevices(zone: Pick<HeatzyZone, "devices">, excluded: ReadonlySet<string>): Set<string> {
+  return new Set(
+    zone.devices
+      .filter((d) => d.alerts !== false && d.unpaired !== true && d.preheatIgnore !== true && !excluded.has(d.did))
+      .map((d) => d.did),
+  );
+}
+
+/**
+ * Repli quand la mémoire Redis est illisible : la zone est-elle déjà partie en confort ? Oui si un
+ * de ses radiateurs retenus (mêmes exclusions que `coldestRoom`) est en confort (`cft`, `cft1`,
+ * `cft2`) — avant l'arrivée, seule la préchauffe selon l'écart l'y met (overrides écartés). Une
+ * zone délestée en éco au passage précédent n'est pas reconnue : elle retombe sur les heures fixes,
+ * le délestage primant de toute façon.
+ */
+export function alreadyInComfort(
+  zone: Pick<HeatzyZone, "id" | "devices">,
+  readings: readonly RadiatorReading[],
+  excluded: ReadonlySet<string>,
+): boolean {
+  const counted = countedDevices(zone, excluded);
+  return readings.some(
+    (r) => r.zoneId === zone.id && counted.has(r.did) && r.online && typeof r.attrs?.mode === "string" && r.attrs.mode.startsWith("cft"),
+  );
+}
+
 /**
  * La pièce la plus froide de la zone, parmi les radiateurs en ligne, ni écartés (verrouillés, sous
  * override), ni tenus hors des alertes, ni non appairés, ni marqués `preheatIgnore` (vérandas).
@@ -58,11 +85,7 @@ export function coldestRoom(
   readings: readonly RadiatorReading[],
   excluded: ReadonlySet<string>,
 ): ColdestRoom | null {
-  const counted = new Set(
-    zone.devices
-      .filter((d) => d.alerts !== false && d.unpaired !== true && d.preheatIgnore !== true && !excluded.has(d.did))
-      .map((d) => d.did),
-  );
+  const counted = countedDevices(zone, excluded);
   let best: ColdestRoom | null = null;
   for (const r of readings) {
     if (r.zoneId !== zone.id || !counted.has(r.did) || !r.online || !r.attrs) continue;

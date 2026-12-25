@@ -81,6 +81,32 @@ export async function readTempsEntries(count = MAX_ENTRIES): Promise<TempsEntry[
   }
 }
 
+const RATES_KEY = redisKey("heating", "temp-rates");
+/** Les vitesses ne bougent qu'à chaque montée : recalculées au plus toutes les 3 h. */
+const RATES_TTL_S = 3 * 3600;
+
+/**
+ * Vitesses mesurées par zone, pour le dashboard : depuis un cache de 3 h, sinon recalculées sur le
+ * journal entier (~1,8 Mo une fois plein). Sans cache, la page (rafraîchie toutes les 30 s) lirait
+ * le journal entier à chaque fois (relecture Fable). `{}` si illisible ; ne lève jamais.
+ */
+export async function readZoneRatesCached(): Promise<Record<string, { rateCPerH: number; runs: number }>> {
+  try {
+    const cached = await getRedis().get<unknown>(RATES_KEY);
+    if (cached && typeof cached === "object") return cached as Record<string, { rateCPerH: number; runs: number }>;
+    if (typeof cached === "string") return JSON.parse(cached) as Record<string, { rateCPerH: number; runs: number }>;
+  } catch (e) {
+    console.error("[heating-temps] cache vitesses:", e instanceof Error ? e.message : e);
+  }
+  const rates = zoneRates(await readTempsEntries());
+  try {
+    await getRedis().set(RATES_KEY, JSON.stringify(rates), { ex: RATES_TTL_S });
+  } catch (e) {
+    console.error("[heating-temps] cache vitesses:", e instanceof Error ? e.message : e);
+  }
+  return rates;
+}
+
 const HEATING_MODES = new Set(["cft", "eco"]);
 /** Une montée compte si elle dure au moins 1 h et gagne au moins 1 °C. */
 const MIN_RUN_MS = 60 * 60_000;
