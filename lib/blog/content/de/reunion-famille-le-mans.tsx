@@ -112,8 +112,18 @@ export default function Article() {
 
       <h2>Sie haben es schon ausprobiert</h2>
       <p>
-        Schon bevor der Tisch verlängert wurde, haben Familien und Freundesgruppen das Haus für
-        ihr Wiedersehen gewählt.
+        An Weihnachten 2026 hat Angélique ihre Familie im Haus versammelt:{" "}
+        <strong>11 Erwachsene und 6 Kinder</strong>, rund um den großen Tisch.
+      </p>
+      <blockquote className="my-6 border-l-4 border-primary pl-4 italic">
+        „Wir haben ein Familienwochenende mit 11 Erwachsenen und 6 Kindern verbracht: einfach
+        top! Sehr gut ausgestattete Zimmer, mit einem echten Plus: ein eigenes Bad in jedem
+        Zimmer, ideal für große Gruppen. Bestens ausgestattete Küche, alles doppelt vorhanden,
+        viel Stauraum und alles an Geschirr, was man braucht.“
+      </blockquote>
+      <p>
+        Schon bevor der Tisch verlängert wurde, hatten andere Familien und Freundesgruppen das
+        Haus für ihr Wiedersehen gewählt.
       </p>
       <p>
         Im August 2026 kam Inma aus Spanien mit{" "}

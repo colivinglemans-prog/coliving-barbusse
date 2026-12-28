@@ -109,8 +109,18 @@ export default function Article() {
 
       <h2>They have already done it</h2>
       <p>
-        Even before the table was extended, families and groups of friends chose the house
-        to get together.
+        At Christmas 2026, Angélique brought her family together at the house:{" "}
+        <strong>11 adults and 6 children</strong>, around the big table.
+      </p>
+      <blockquote className="my-6 border-l-4 border-primary pl-4 italic">
+        “We spent a family weekend here, 11 adults and 6 children: it was great! Very
+        well-equipped bedrooms, with a real plus: a bathroom in each one, perfect for large
+        groups. A superbly equipped kitchen, with everything in double, plenty of storage space
+        and all the crockery you need.”
+      </blockquote>
+      <p>
+        Even before the table was extended, other families and groups of friends had chosen
+        the house to get together.
       </p>
       <p>
         In August 2026, Inma came from Spain with{" "}

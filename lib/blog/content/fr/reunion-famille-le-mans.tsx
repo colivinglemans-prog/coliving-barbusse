@@ -111,8 +111,18 @@ export default function Article() {
 
       <h2>Ils l'ont déjà fait</h2>
       <p>
-        Avant même que la table soit rallongée, des familles et des groupes de proches ont
-        choisi la maison pour se retrouver.
+        À Noël 2026, Angélique a réuni sa famille à la maison :{" "}
+        <strong>11 adultes et 6 enfants</strong>, autour de la grande table.
+      </p>
+      <blockquote className="my-6 border-l-4 border-primary pl-4 italic">
+        « Nous avons passé un week-end en famille, 11 adultes et 6 enfants : au top ! Des
+        chambres très bien équipées, avec un plus : la salle de bain dans chacune, pour les
+        grands groupes. Cuisine ultra équipée, tout en double, grande capacité de stockage et
+        tout ce qu’il faut en vaisselle. »
+      </blockquote>
+      <p>
+        Avant même que la table soit rallongée, d'autres familles et groupes de proches
+        avaient choisi la maison pour se retrouver.
       </p>
       <p>
         En août 2026, Inma est venue d'Espagne avec{" "}
