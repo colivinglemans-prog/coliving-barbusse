@@ -1,5 +1,20 @@
 [
   {
+    "name": "Angelique",
+    "location": "France",
+    "date": "2026-12",
+    "rating": 5,
+    "text": "Nous avons passé un week-end en famille, 11 adultes et 6 enfants : au top !\nDes chambres très bien équipées, avec un plus : la salle de bain dans chacune, pour les grands groupes.\nCuisine ultra équipée, tout en double, grande capacité de stockage et tout ce qu’il faut en vaisselle.\nMerci Alexandre d’être aussi réactif et agréable.\nNous recommandons la maison à 100 %.",
+    "photo": "https://a0.muscache.com/im/pictures/user/cb266c31-b41e-44fd-93a7-09616fe7808b.jpg?im_w=240",
+    "sourceLang": "fr",
+    "translations": {
+      "en": "We spent a family weekend here, 11 adults and 6 children: it was great!\nVery well-equipped bedrooms, with a real plus: a bathroom in each one, perfect for large groups.\nA superbly equipped kitchen, with everything in double, plenty of storage space and all the crockery you need.\nThank you, Alexandre, for being so responsive and pleasant.\nWe recommend the house 100%.",
+      "it": "Abbiamo trascorso un weekend in famiglia, 11 adulti e 6 bambini: top!\nCamere molto ben attrezzate, con un vantaggio in più: il bagno in ognuna, ideale per i gruppi numerosi.\nCucina super attrezzata, tutto in doppio, tanto spazio per riporre le cose e tutte le stoviglie necessarie.\nGrazie Alexandre per essere così reattivo e gentile.\nConsigliamo la casa al 100%.",
+      "de": "Wir haben ein Familienwochenende mit 11 Erwachsenen und 6 Kindern verbracht: einfach top!\nSehr gut ausgestattete Zimmer, mit einem echten Plus: ein eigenes Bad in jedem Zimmer, ideal für große Gruppen.\nBestens ausgestattete Küche, alles doppelt vorhanden, viel Stauraum und alles an Geschirr, was man braucht.\nDanke, Alexandre, dass Sie so schnell reagieren und so freundlich sind.\nWir empfehlen das Haus zu 100 %.",
+      "es": "Pasamos un fin de semana en familia, 11 adultos y 6 niños: ¡genial!\nHabitaciones muy bien equipadas, con un plus: un baño en cada una, ideal para grupos grandes.\nCocina súper equipada, todo por duplicado, gran capacidad de almacenamiento y toda la vajilla necesaria.\nGracias, Alexandre, por ser tan atento y agradable.\nRecomendamos la casa al 100 %."
+    }
+  },
+  {
     "name": "Edouard",
     "location": "France",
     "date": "2026-12",
